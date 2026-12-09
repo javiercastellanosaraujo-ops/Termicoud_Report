@@ -345,7 +345,7 @@ def abrir_rentabilidad_detallada():
     # Permite desplazar el contenido con la rueda del ratón.
     def rueda(evento):
         lienzo.yview_scroll(int(-1 * (evento.delta / 120)), "units")
-    lienzo.bind_all("<MouseWheel>", rueda)
+    detalle.bind("<MouseWheel>", rueda)
 
 def generar_reporte():
     try:
