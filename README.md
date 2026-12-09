@@ -33,3 +33,11 @@ AutoReport reconoce encabezados equivalentes en español. Por ejemplo: `SKU` o `
 
 ## Nota
 Esta versión conserva la lógica y los módulos funcionales previamente probados. La nueva presentación visual debe validarse en Windows, especialmente el tamaño de ventana y la legibilidad de las tablas.
+
+
+## Alertas inteligentes
+- Motor independiente en `src/alertas.py` con reglas de stock agotado, stock bajo y margen negativo.
+- Persistencia local en SQLite: `data/alertas.db` (se crea automáticamente).
+- Las alertas activas se conservan entre sesiones; pueden marcarse como atendidas.
+- Cuando el inventario deja de cumplir una condición, la alerta pasa automáticamente a resuelta.
+- La base SQLite es local y no se sube al repositorio.
