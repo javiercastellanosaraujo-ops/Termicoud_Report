@@ -672,7 +672,7 @@ def abrir_alertas_inteligentes():
     marco_tabla = tk.Frame(contenedor, bg=BLANCO)
     marco_tabla.pack(fill="both", expand=True)
     columnas = ("codigo", "producto", "tipo", "prioridad", "stock", "minimo", "estado", "fecha")
-    tabla = ttk.Treeview(marco_tabla, columns=columnas, show="headings", height=14)
+    tabla = ttk.Treeview(marco_tabla, columns=columnas, show="headings", height=9)
     encabezados_tabla = {
         "codigo": "Código", "producto": "Producto", "tipo": "Tipo de alerta",
         "prioridad": "Prioridad", "stock": "Stock", "minimo": "Mínimo",
@@ -701,7 +701,7 @@ def abrir_alertas_inteligentes():
     detalle.pack(fill="x", pady=(10, 0))
 
     pie = tk.Frame(contenedor, bg=BLANCO)
-    pie.pack(fill="x", pady=(13, 0))
+    pie.pack(fill="x", side="bottom", pady=(10, 0))
     nota = tk.Label(
         pie,
         text="Las alertas se resuelven al corregir la condición en el Excel y actualizar.",
