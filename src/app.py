@@ -48,18 +48,31 @@ estilo.configure(
     background=BLANCO,
     fieldbackground=BLANCO,
     foreground=TEXTO,
-    rowheight=28,
+    rowheight=34,
     borderwidth=0,
     font=("Segoe UI", 9)
 )
 estilo.configure(
     "Treeview.Heading",
-    background="#EAF0F8",
-    foreground="#344054",
+    background="#E9EFF8",
+    foreground="#24334D",
     relief="flat",
     borderwidth=0,
     font=("Segoe UI", 9, "bold"),
-    padding=(10, 10)
+    padding=(12, 12)
+)
+estilo.configure(
+    "TButton",
+    font=("Segoe UI", 9, "bold"),
+    padding=(12, 8),
+    relief="flat",
+    background="#EAF1FF",
+    foreground=AZUL
+)
+estilo.map(
+    "TButton",
+    background=[("active", "#DCE8FF"), ("pressed", "#C9DAFF")],
+    foreground=[("disabled", "#98A2B3"), ("!disabled", AZUL)]
 )
 estilo.map(
     "Treeview",
@@ -80,18 +93,18 @@ estilo.configure(
     background=BLANCO,
     fieldbackground=BLANCO,
     foreground=TEXTO,
-    rowheight=32,
+    rowheight=36,
     borderwidth=0,
     font=("Segoe UI", 9)
 )
 estilo.configure(
     "Inventario.Treeview.Heading",
-    background="#EAF0F8",
-    foreground="#344054",
+    background="#E9EFF8",
+    foreground="#24334D",
     relief="flat",
     borderwidth=0,
     font=("Segoe UI", 9, "bold"),
-    padding=(12, 12)
+    padding=(13, 13)
 )
 estilo.map(
     "Inventario.Treeview",
@@ -160,10 +173,13 @@ def actualizar_tabla_rentabilidad(metricas):
         *tabla_rentabilidad.get_children()
     )
 
-    for producto in metricas["productos_mas_rentables"]:
+    tabla_rentabilidad.tag_configure("fila_par", background="#F7F9FC")
+    tabla_rentabilidad.tag_configure("fila_impar", background=BLANCO)
+    for indice, producto in enumerate(metricas["productos_mas_rentables"]):
         tabla_rentabilidad.insert(
             "",
             "end",
+            tags=("fila_par" if indice % 2 == 0 else "fila_impar",),
             values=(
                 producto["codigo"],
                 producto["nombre"],
@@ -210,12 +226,18 @@ def abrir_rentabilidad_detallada():
         ("Ganancia potencial", moneda(metricas["ganancia_potencial"]), VERDE),
     ]
     for titulo, valor, color in indicadores:
-        tarjeta = tk.Frame(resumen, bg=BLANCO, padx=14, pady=12,
-                           highlightthickness=1, highlightbackground=BORDE)
-        tarjeta.pack(side="left", fill="both", expand=True, padx=6)
-        tk.Label(tarjeta, text=titulo, font=("Segoe UI", 8), fg=GRIS, bg=BLANCO).pack(anchor="w")
-        tk.Label(tarjeta, text=valor, font=("Segoe UI", 16, "bold"),
-                 fg=color, bg=BLANCO).pack(anchor="w", pady=(5, 0))
+        tarjeta = tk.Frame(
+            resumen, bg=BLANCO, padx=17, pady=15,
+            highlightthickness=1, highlightbackground="#DCE5F2"
+        )
+        tarjeta.pack(side="left", fill="both", expand=True, padx=6, pady=3)
+        tk.Frame(tarjeta, bg=color, width=4).pack(side="left", fill="y", padx=(0, 12))
+        bloque = tk.Frame(tarjeta, bg=BLANCO)
+        bloque.pack(side="left", fill="both", expand=True)
+        tk.Label(bloque, text=titulo.upper(), font=("Segoe UI", 8, "bold"),
+                 fg=GRIS, bg=BLANCO).pack(anchor="w")
+        tk.Label(bloque, text=valor, font=("Segoe UI", 17, "bold"),
+                 fg=color, bg=BLANCO).pack(anchor="w", pady=(7, 0))
 
     # El contenido puede desplazarse en pantallas pequeñas.
     zona = tk.Frame(detalle, bg=FONDO)
@@ -232,11 +254,13 @@ def abrir_rentabilidad_detallada():
 
     def crear_tabla(titulo, columnas, encabezados, filas, anchos=None, altura=6,
                     mensaje_vacio=None):
-        panel = tk.Frame(contenido, bg=BLANCO, padx=12, pady=10,
-                         highlightthickness=1, highlightbackground=BORDE)
-        panel.pack(fill="x", expand=True, pady=6)
+        panel = tk.Frame(
+            contenido, bg=BLANCO, padx=18, pady=15,
+            highlightthickness=1, highlightbackground="#DCE5F2"
+        )
+        panel.pack(fill="x", expand=True, pady=8)
         tk.Label(panel, text=titulo, font=("Segoe UI", 11, "bold"),
-                 fg=TEXTO, bg=BLANCO).pack(anchor="w", pady=(0, 7))
+                 fg=TEXTO, bg=BLANCO).pack(anchor="w", pady=(0, 11))
 
         tabla = ttk.Treeview(panel, columns=columnas, show="headings", height=altura)
         for columna, encabezado in zip(columnas, encabezados):
@@ -245,8 +269,13 @@ def abrir_rentabilidad_detallada():
                          minwidth=75, anchor="center", stretch=True)
         tabla.pack(fill="x", expand=True)
 
-        for fila in filas:
-            tabla.insert("", "end", values=fila)
+        tabla.tag_configure("fila_par", background="#F7F9FC")
+        tabla.tag_configure("fila_impar", background=BLANCO)
+        for indice, fila in enumerate(filas):
+            tabla.insert(
+                "", "end", values=fila,
+                tags=("fila_par" if indice % 2 == 0 else "fila_impar",)
+            )
 
         if not filas and mensaje_vacio:
             etiqueta_vacia = tk.Label(
@@ -628,32 +657,22 @@ def abrir_inventario():
 
     def crear_indicador(titulo, color):
         tarjeta = tk.Frame(
-            marco_indicadores,
-            bg=BLANCO,
-            padx=17,
-            pady=14,
-            highlightthickness=1,
-            highlightbackground=BORDE
+            marco_indicadores, bg=BLANCO, padx=17, pady=15,
+            highlightthickness=1, highlightbackground="#DCE5F2"
         )
-        tarjeta.pack(side="left", fill="both", expand=True, padx=(0, 10))
-
+        tarjeta.pack(side="left", fill="both", expand=True, padx=(0, 10), pady=3)
+        tk.Frame(tarjeta, bg=color, width=4).pack(side="left", fill="y", padx=(0, 12))
+        bloque = tk.Frame(tarjeta, bg=BLANCO)
+        bloque.pack(side="left", fill="both", expand=True)
         tk.Label(
-            tarjeta,
-            text=titulo,
-            font=("Segoe UI", 9),
-            fg=GRIS,
-            bg=BLANCO
+            bloque, text=titulo.upper(), font=("Segoe UI", 8, "bold"),
+            fg=GRIS, bg=BLANCO
         ).pack(anchor="w")
-
         valor = tk.Label(
-            tarjeta,
-            text="0",
-            font=("Segoe UI", 23, "bold"),
-            fg=color,
-            bg=BLANCO
+            bloque, text="0", font=("Segoe UI", 23, "bold"),
+            fg=color, bg=BLANCO
         )
-        valor.pack(anchor="w", pady=(5, 0))
-
+        valor.pack(anchor="w", pady=(7, 0))
         return valor
 
     indicador_total = crear_indicador("Total productos", AZUL)
@@ -797,7 +816,7 @@ def abrir_inventario():
     tabla.tag_configure("bajo", foreground="#A16207", background="#FFFAEB")
     tabla.tag_configure("agotado", foreground=ROJO, background="#FEF3F2")
     tabla.tag_configure("disponible", foreground=VERDE, background=BLANCO)
-    tabla.tag_configure("disponible_alt", foreground=VERDE, background="#F8FAFD")
+    tabla.tag_configure("disponible_alt", foreground=VERDE, background="#F4F7FC")
 
     # Resultados y filtros
     etiqueta_resultados = tk.Label(
@@ -923,11 +942,24 @@ subtitulo = tk.Label(
 subtitulo.pack(anchor="w", padx=25, pady=(0, 34))
 
 
+botones_navegacion = []
+
+def activar_menu(seleccionado):
+    for boton in botones_navegacion:
+        activo = boton is seleccionado
+        boton.configure(
+            bg="#1D3558" if activo else AZUL_OSCURO,
+            fg=BLANCO if activo else "#C8D4E5",
+            highlightthickness=2 if activo else 0,
+            highlightbackground=AZUL
+        )
+
 def boton_menu(texto, comando):
     boton = tk.Button(
         sidebar,
         text=texto,
-        command=comando,
+        command=lambda: (activar_menu(boton), comando()),
+
         font=("Segoe UI", 10, "bold"),
         fg="#C8D4E5",
         bg=AZUL_OSCURO,
@@ -942,8 +974,14 @@ def boton_menu(texto, comando):
         highlightthickness=0
     )
     boton.pack(fill="x", padx=12, pady=3)
-    boton.bind("<Enter>", lambda _e: boton.configure(bg="#172B49", fg=BLANCO))
-    boton.bind("<Leave>", lambda _e: boton.configure(bg=AZUL_OSCURO, fg="#C8D4E5"))
+    botones_navegacion.append(boton)
+    boton.bind("<Enter>", lambda _e: boton.configure(
+        bg="#263D5F" if boton.cget("bg") != "#1D3558" else "#1D3558",
+        fg=BLANCO
+    ))
+    boton.bind("<Leave>", lambda _e: activar_menu(
+        next((b for b in botones_navegacion if b.cget("bg") == "#1D3558"), None)
+    ))
     return boton
 
 
@@ -951,6 +989,7 @@ boton_menu("▦   Panel general", cargar_datos)
 boton_menu("▣   Inventario", abrir_inventario)
 boton_menu("＋   Seleccionar Excel", seleccionar_excel)
 boton_menu("▧   Historial de reportes", abrir_historial)
+activar_menu(botones_navegacion[0])
 
 separador = tk.Frame(sidebar, bg="#34445C", height=1)
 separador.pack(fill="x", padx=20, pady=25)
@@ -1179,6 +1218,8 @@ tabla_rentabilidad.column("stock", width=110, anchor="center")
 tabla_rentabilidad.column("ganancia", width=160, anchor="e")
 
 tabla_rentabilidad.pack(fill="x")
+tabla_rentabilidad.tag_configure("fila_par", background="#F7F9FC")
+tabla_rentabilidad.tag_configure("fila_impar", background=BLANCO)
 
 boton_rentabilidad_detallada = tk.Button(
     panel_rentabilidad,
