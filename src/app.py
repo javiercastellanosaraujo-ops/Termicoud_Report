@@ -395,6 +395,8 @@ def generar_reporte():
         metricas = calcular_metricas(productos)
         actualizar_panel(metricas)
         actualizar_tabla_rentabilidad(metricas)
+        # Sincroniza y consulta SQLite antes de generar el informe para incluir alertas vigentes.
+        sincronizar_alertas(productos)
         archivo_pdf = generar_pdf(productos, metricas)
 
         if callable(actualizar_historial):
