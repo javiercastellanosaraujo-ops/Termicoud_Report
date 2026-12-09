@@ -165,10 +165,20 @@ def calcular_metricas(productos):
 
 
 def generar_pdf(productos, metricas):
-    """Genera un informe PDF multipágina con identidad visual Termicoud."""
+    """Genera un informe PDF ejecutivo con gráficos, rentabilidad y alertas persistidas."""
     from reportlab.lib.units import mm
     from reportlab.platypus import KeepTogether, HRFlowable
     from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.graphics.shapes import Drawing, Rect, String
+    from html import escape
+
+    try:
+        from alertas import listar_alertas, obtener_resumen
+        alertas_reales = listar_alertas("Todas")
+        resumen_alertas = obtener_resumen()
+    except Exception:
+        alertas_reales = []
+        resumen_alertas = {"activas": 0, "atendidas": 0, "criticas": 0, "resueltas": 0}
 
     REPORTS_DIR.mkdir(exist_ok=True)
     ahora = datetime.now()
@@ -355,6 +365,37 @@ def generar_pdf(productos, metricas):
         ]))
     elementos += [fila1, Spacer(1, 8), fila2, Spacer(1, 13)]
 
+    # PANEL DE INDICADORES VISUALES
+    elementos.append(Paragraph("Indicadores visuales del inventario", estilos["TSection"]))
+    elementos.append(Paragraph("Distribución de existencias y contribución de las categorías a la ganancia potencial.", estilos["TBodySmall"]))
+    elementos.append(Spacer(1, 8))
+    estados_stock = [
+        ("Disponibles", sum(1 for p in productos if int(p.get("stock") or 0) > int(p.get("min_stock") or 0)), GREEN),
+        ("Stock bajo", sum(1 for p in productos if 0 < int(p.get("stock") or 0) <= int(p.get("min_stock") or 0)), AMBER),
+        ("Agotados", sum(1 for p in productos if int(p.get("stock") or 0) <= 0), RED),
+    ]
+    def grafico_barras(titulo, filas, formato_valor, max_filas=8):
+        datos = filas[:max_filas]
+        alto_fila = 22
+        dibujo = Drawing(ancho_util * 0.96, 28 + alto_fila * max(1, len(datos)))
+        dibujo.add(String(0, dibujo.height - 13, titulo, fontName="Helvetica-Bold", fontSize=9, fillColor=NAVY))
+        maximo = max([abs(float(v)) for _, v, _ in datos] or [1]) or 1
+        for indice, (etiqueta, valor, color_barra) in enumerate(datos):
+            y = dibujo.height - 34 - (indice + 1) * alto_fila
+            dibujo.add(String(0, y + 5, str(etiqueta)[:27], fontName="Helvetica", fontSize=7.5, fillColor=INK))
+            x_barra = 145
+            ancho_max = dibujo.width - 225
+            dibujo.add(Rect(x_barra, y + 2, ancho_max, 11, fillColor=PALE, strokeColor=LINE, strokeWidth=0.3))
+            dibujo.add(Rect(x_barra, y + 2, max(1, ancho_max * abs(float(valor)) / maximo), 11, fillColor=color_barra, strokeColor=color_barra, strokeWidth=0))
+            dibujo.add(String(dibujo.width - 72, y + 4, formato_valor(valor), fontName="Helvetica-Bold", fontSize=7.5, fillColor=INK))
+        return dibujo
+    elementos.append(grafico_barras("Estado de los productos", estados_stock, lambda v: f"{int(v):,} productos", 3))
+    categorias_grafico = [(c["categoria"], c["ganancia"], GREEN if c["ganancia"] >= 0 else RED) for c in metricas.get("categorias_rentabilidad", [])]
+    if categorias_grafico:
+        elementos.append(Spacer(1, 8))
+        elementos.append(grafico_barras("Ganancia potencial por categoría · Top 8", categorias_grafico, moneda, 8))
+    elementos.append(Spacer(1, 12))
+
     margen = float(metricas.get("margen_ganancia", 0) or 0)
     texto_margen = (
         f"El margen potencial estimado es <b>{margen:.2f}%</b>. "
@@ -477,6 +518,39 @@ def generar_pdf(productos, metricas):
         ("TEXTCOLOR", (5, 1), (5, -1), RED),
     ]))
     elementos.append(tabla_bajo)
+
+    # RESUMEN DE ALERTAS INTELIGENTES (SQLite)
+    elementos.append(Spacer(1, 16))
+    elementos.append(Paragraph("Resumen de alertas inteligentes", estilos["TSection"]))
+    elementos.append(Paragraph("Trazabilidad de incidencias registradas localmente en SQLite al momento de generar este PDF.", estilos["TBodySmall"]))
+    elementos.append(Spacer(1, 7))
+    kpi_alertas = [[Paragraph(f"<b>Activas: {resumen_alertas.get('activas', 0)}</b>", estilos["TBodySmall"]), Paragraph(f"<b>Críticas: {resumen_alertas.get('criticas', 0)}</b>", estilos["TBodySmall"]), Paragraph(f"<b>Atendidas: {resumen_alertas.get('atendidas', 0)}</b>", estilos["TBodySmall"]), Paragraph(f"<b>Resueltas: {resumen_alertas.get('resueltas', 0)}</b>", estilos["TBodySmall"])]]
+    tabla_kpi_alertas = Table(kpi_alertas, colWidths=[ancho_util / 4] * 4)
+    tabla_kpi_alertas.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), BLUE_LIGHT), ("BOX", (0, 0), (-1, -1), 0.5, LINE), ("TOPPADDING", (0, 0), (-1, -1), 9), ("BOTTOMPADDING", (0, 0), (-1, -1), 9), ("ALIGN", (0, 0), (-1, -1), "CENTER")]))
+    elementos.append(tabla_kpi_alertas)
+    elementos.append(Spacer(1, 8))
+    alertas_tabla = [["CÓDIGO", "PRODUCTO", "INCIDENCIA", "PRIORIDAD", "ESTADO", "DETECTADA", "OBSERVACIÓN"]]
+    for alerta in alertas_reales:
+        if alerta.get("estado") not in ("Activa", "Atendida"):
+            continue
+        tipo_alerta = {"agotado": "Producto agotado", "stock_bajo": "Stock bajo", "margen_negativo": "Margen negativo"}.get(alerta.get("tipo"), alerta.get("tipo", ""))
+        fecha = str(alerta.get("creada_en", "")).replace("T", " ")[:16]
+        observacion = escape(str(alerta.get("observaciones") or alerta.get("mensaje") or ""))
+        alertas_tabla.append([celda(escape(str(alerta.get("codigo", "")))), celda(escape(str(alerta.get("producto", "")))), celda(tipo_alerta), str(alerta.get("prioridad", "")), str(alerta.get("estado", "")), fecha, celda(observacion)])
+    if len(alertas_tabla) == 1:
+        alertas_tabla.append(["—", "No hay alertas activas o atendidas", "—", "—", "—", "—", "—"])
+    tabla_alertas = Table(alertas_tabla, repeatRows=1, colWidths=[ancho_util*.10, ancho_util*.18, ancho_util*.15, ancho_util*.10, ancho_util*.10, ancho_util*.14, ancho_util*.23])
+    tabla_alertas.setStyle(tabla_estilo(padding=4))
+    for idx, fila_alerta in enumerate(alertas_tabla[1:], start=1):
+        estado_alerta = fila_alerta[4]
+        color_estado = RED if fila_alerta[3] == "Crítica" else (GREEN if estado_alerta == "Atendida" else AMBER)
+        tabla_alertas.setStyle(TableStyle([("TEXTCOLOR", (3, idx), (4, idx), color_estado), ("FONTNAME", (3, idx), (4, idx), "Helvetica-Bold")]))
+    elementos.append(tabla_alertas)
+    elementos.append(Spacer(1, 8))
+    texto_hallazgos = (f"Hallazgos automáticos: <b>{len(metricas.get('bajo_stock', []))}</b> productos están en nivel de stock bajo o agotado; <b>{metricas.get('cantidad_margen_negativo', 0)}</b> productos tienen precio de venta inferior al costo; y hay <b>{resumen_alertas.get('activas', 0)}</b> alertas activas que requieren seguimiento.")
+    hallazgos = Table([[Paragraph(texto_hallazgos, estilos["TBodySmall"])]], colWidths=[ancho_util])
+    hallazgos.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), PALE), ("BOX", (0, 0), (-1, -1), 0.5, LINE), ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+    elementos.append(hallazgos)
 
     # INVENTARIO COMPLETO
     elementos.append(PageBreak())
