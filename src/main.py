@@ -328,13 +328,21 @@ def generar_pdf(productos, metricas):
     ))
     elementos.append(Spacer(1, 14))
 
+    productos_agotados = [p for p in productos if int(p.get("stock") or 0) <= 0]
+    productos_stock_bajo = [
+        p for p in metricas["bajo_stock"] if int(p.get("stock") or 0) > 0
+    ]
+    total_atencion = len(metricas["bajo_stock"])
+
     kpis = [
         ("PRODUCTOS", f'{metricas["total_productos"]:,}', BLUE, BLUE_LIGHT),
         ("UNIDADES EN STOCK", f'{metricas["unidades"]:,}', NAVY, PALE),
         ("VALOR DE COMPRA", moneda(metricas["valor_compra"]), PURPLE, colors.HexColor("#F5F3FF")),
         ("VENTA POTENCIAL", moneda(metricas["valor_venta"]), BLUE, BLUE_LIGHT),
         ("GANANCIA POTENCIAL", moneda(metricas["ganancia_potencial"]), GREEN, GREEN_LIGHT),
-        ("PRODUCTOS EN ALERTA", f'{len(metricas["bajo_stock"]):,}', AMBER, AMBER_LIGHT),
+        ("MARGEN POTENCIAL", f'{metricas.get("margen_ganancia", 0):.2f}%', PURPLE, colors.HexColor("#F5F3FF")),
+        ("STOCK BAJO", f'{len(productos_stock_bajo):,}', AMBER, AMBER_LIGHT),
+        ("AGOTADOS", f'{len(productos_agotados):,}', RED, RED_LIGHT),
     ]
     tarjetas = []
     for etiqueta, valor, color_valor, fondo in kpis:
@@ -353,17 +361,89 @@ def generar_pdf(productos, metricas):
             ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
         ]))
         tarjetas.append(tarjeta)
-    fila1 = Table([tarjetas[:3]], colWidths=[ancho_util / 3] * 3)
-    fila2 = Table([tarjetas[3:]], colWidths=[ancho_util / 3] * 3)
+    fila1 = Table([tarjetas[:4]], colWidths=[ancho_util / 4] * 4)
+    fila2 = Table([tarjetas[4:]], colWidths=[ancho_util / 4] * 4)
     for t in (fila1, fila2):
         t.setStyle(TableStyle([
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
             ("TOPPADDING", (0, 0), (-1, -1), 0),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
         ]))
-    elementos += [fila1, Spacer(1, 8), fila2, Spacer(1, 13)]
+    elementos += [fila1, Spacer(1, 7), fila2, Spacer(1, 10)]
+
+    # RESUMEN DE PRODUCTOS QUE REQUIEREN ATENCIÓN
+    elementos.append(Paragraph("Productos que requieren atención", estilos["TSection"]))
+    elementos.append(Paragraph(
+        f"Se detectaron <b>{total_atencion:,}</b> productos con existencias iguales o inferiores al mínimo: "
+        f"<b>{len(productos_stock_bajo):,}</b> con stock bajo y <b>{len(productos_agotados):,}</b> agotados.",
+        estilos["TBodySmall"]
+    ))
+    elementos.append(Spacer(1, 6))
+
+    prioridad = sorted(
+        metricas["bajo_stock"],
+        key=lambda p: (
+            0 if int(p.get("stock") or 0) <= 0 else 1,
+            int(p.get("stock") or 0) - int(p.get("min_stock") or 0)
+        )
+    )
+    atencion = [["CÓDIGO", "PRODUCTO", "CATEGORÍA", "STOCK", "MÍNIMO", "DIFERENCIA", "SITUACIÓN"]]
+    for item in prioridad[:6]:
+        stock = int(item.get("stock") or 0)
+        minimo = int(item.get("min_stock") or 0)
+        situacion = "Agotado" if stock <= 0 else "Stock bajo"
+        atencion.append([
+            celda(item.get("codigo", "—")), celda(item.get("nombre", "—")),
+            celda(item.get("categoria", "—")), str(stock), str(minimo),
+            str(max(minimo - stock, 0)), situacion
+        ])
+    if len(atencion) == 1:
+        atencion.append(["—", "No hay productos que requieran atención", "—", "—", "—", "—", "Correcto"])
+    tabla_atencion = Table(
+        atencion, repeatRows=1,
+        colWidths=[ancho_util*.12, ancho_util*.25, ancho_util*.17,
+                   ancho_util*.09, ancho_util*.09, ancho_util*.12, ancho_util*.16]
+    )
+    tabla_atencion.setStyle(tabla_estilo(padding=4))
+    for idx, item in enumerate(atencion[1:], start=1):
+        color_estado = RED if item[-1] == "Agotado" else AMBER
+        tabla_atencion.setStyle(TableStyle([
+            ("TEXTCOLOR", (6, idx), (6, idx), color_estado),
+            ("FONTNAME", (6, idx), (6, idx), "Helvetica-Bold")
+        ]))
+    elementos.append(tabla_atencion)
+    if total_atencion > 6:
+        elementos.append(Spacer(1, 4))
+        elementos.append(Paragraph(
+            f"Se muestran 6 de {total_atencion:,} productos. Consulta la sección "
+            "'Alertas de inventario' para ver el listado completo.",
+            estilos["TBodySmall"]
+        ))
+
+    elementos.append(Spacer(1, 8))
+    nota_ejecutiva = Table([[
+        Paragraph(
+            f"Margen potencial estimado: <b>{metricas.get('margen_ganancia', 0):.2f}%</b>. "
+            "Los valores de venta y ganancia son proyecciones calculadas con los precios "
+            "y existencias actuales; no representan ventas realizadas.",
+            estilos["TBodySmall"]
+        )
+    ]], colWidths=[ancho_util])
+    nota_ejecutiva.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), BLUE_LIGHT),
+        ("BOX", (0, 0), (-1, -1), 0.5, LINE),
+        ("LINEBEFORE", (0, 0), (0, -1), 2.5, BLUE),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    elementos.append(nota_ejecutiva)
+
+    # Los gráficos pasan a la página siguiente para mantener limpio el resumen.
+    elementos.append(PageBreak())
 
     # PANEL DE INDICADORES VISUALES
     elementos.append(Paragraph("Indicadores visuales del inventario", estilos["TSection"]))
@@ -395,24 +475,6 @@ def generar_pdf(productos, metricas):
         elementos.append(Spacer(1, 8))
         elementos.append(grafico_barras("Ganancia potencial por categoría · Top 8", categorias_grafico, moneda, 8))
     elementos.append(Spacer(1, 12))
-
-    margen = float(metricas.get("margen_ganancia", 0) or 0)
-    texto_margen = (
-        f"El margen potencial estimado es <b>{margen:.2f}%</b>. "
-        "Los importes representan una proyección basada en los precios y existencias "
-        "del archivo cargado; no equivalen a ventas realizadas ni a utilidad contable."
-    )
-    nota = Table([[Paragraph(texto_margen, estilos["TBodySmall"])]], colWidths=[ancho_util])
-    nota.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), PALE),
-        ("BOX", (0, 0), (-1, -1), 0.5, LINE),
-        ("LINEBEFORE", (0, 0), (0, -1), 2.5, PURPLE),
-        ("LEFTPADDING", (0, 0), (-1, -1), 10),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-        ("TOPPADDING", (0, 0), (-1, -1), 8),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-    ]))
-    elementos.append(nota)
 
     # TOP 10: página independiente para evitar que la tabla quede cortada
     elementos.append(PageBreak())
