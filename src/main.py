@@ -101,68 +101,67 @@ def cargar_inventario():
 
 
 def calcular_metricas(productos):
+    """Calcula valoración y rentabilidad potencial del inventario actual."""
     total_productos = len(productos)
-
-    unidades = sum(
-        int(p["stock"] or 0)
-        for p in productos
-    )
-
-    valor_compra = sum(
-        float(p["precio_compra"] or 0) * int(p["stock"] or 0)
-        for p in productos
-    )
-
-    valor_venta = sum(
-        float(p["precio_venta"] or 0) * int(p["stock"] or 0)
-        for p in productos
-    )
-
+    unidades = sum(int(p.get("stock") or 0) for p in productos)
+    valor_compra = sum(float(p.get("precio_compra") or 0) * int(p.get("stock") or 0) for p in productos)
+    valor_venta = sum(float(p.get("precio_venta") or 0) * int(p.get("stock") or 0) for p in productos)
     ganancia_potencial = valor_venta - valor_compra
-
-    margen_ganancia = (
-        (ganancia_potencial / valor_venta) * 100
-        if valor_venta > 0 else 0
-    )
-
-    bajo_stock = [
-        p for p in productos
-        if int(p["stock"] or 0) <= int(p["min_stock"] or 0)
-    ]
+    margen_ganancia = ganancia_potencial / valor_venta * 100 if valor_venta > 0 else 0
+    bajo_stock = [p for p in productos if int(p.get("stock") or 0) <= int(p.get("min_stock") or 0)]
 
     rentabilidad_productos = []
-
+    productos_margen_negativo = []
+    categorias_dict = {}
     for p in productos:
-        stock = int(p["stock"] or 0)
-        compra = float(p["precio_compra"] or 0)
-        venta = float(p["precio_venta"] or 0)
-
-        ganancia = (venta - compra) * stock
-
-        rentabilidad_productos.append({
-            "codigo": p["codigo"],
-            "nombre": p["nombre"],
-            "stock": stock,
-            "ganancia": ganancia
+        stock = int(p.get("stock") or 0)
+        compra = float(p.get("precio_compra") or 0)
+        venta = float(p.get("precio_venta") or 0)
+        ganancia_unitaria = venta - compra
+        margen_producto = ganancia_unitaria / venta * 100 if venta > 0 else 0
+        ganancia_stock = ganancia_unitaria * stock
+        valor_compra_producto = compra * stock
+        valor_venta_producto = venta * stock
+        item = {
+            "codigo": p.get("codigo", ""), "nombre": p.get("nombre", ""),
+            "categoria": p.get("categoria") or "Sin categoría", "stock": stock,
+            "precio_compra": compra, "precio_venta": venta,
+            "ganancia_unitaria": ganancia_unitaria, "margen": margen_producto,
+            "ganancia": ganancia_stock, "valor_compra": valor_compra_producto,
+            "valor_venta": valor_venta_producto,
+        }
+        rentabilidad_productos.append(item)
+        if ganancia_unitaria < 0:
+            productos_margen_negativo.append(item.copy())
+        categoria = item["categoria"]
+        resumen = categorias_dict.setdefault(categoria, {
+            "categoria": categoria, "productos": 0, "unidades": 0,
+            "valor_compra": 0.0, "valor_venta": 0.0, "ganancia": 0.0
         })
+        resumen["productos"] += 1
+        resumen["unidades"] += stock
+        resumen["valor_compra"] += valor_compra_producto
+        resumen["valor_venta"] += valor_venta_producto
+        resumen["ganancia"] += ganancia_stock
 
-    productos_mas_rentables = sorted(
-        rentabilidad_productos,
-        key=lambda p: p["ganancia"],
-        reverse=True
-    )[:10]
+    for resumen in categorias_dict.values():
+        resumen["margen"] = resumen["ganancia"] / resumen["valor_venta"] * 100 if resumen["valor_venta"] > 0 else 0
 
+    productos_mas_rentables = sorted(rentabilidad_productos, key=lambda p: p["ganancia"], reverse=True)[:10]
+    productos_menos_rentables = sorted(rentabilidad_productos, key=lambda p: p["ganancia"])[:10]
+    categorias_rentabilidad = sorted(categorias_dict.values(), key=lambda c: c["ganancia"], reverse=True)
+    productos_margen_negativo.sort(key=lambda p: p["ganancia_unitaria"])
     return {
-        "total_productos": total_productos,
-        "unidades": unidades,
-        "valor_compra": valor_compra,
-        "valor_venta": valor_venta,
-        "ganancia_potencial": ganancia_potencial,
-        "margen_ganancia": margen_ganancia,
-        "bajo_stock": bajo_stock,
-        "productos_mas_rentables": productos_mas_rentables
+        "total_productos": total_productos, "unidades": unidades,
+        "valor_compra": valor_compra, "valor_venta": valor_venta,
+        "ganancia_potencial": ganancia_potencial, "margen_ganancia": margen_ganancia,
+        "bajo_stock": bajo_stock, "productos_mas_rentables": productos_mas_rentables,
+        "productos_menos_rentables": productos_menos_rentables,
+        "productos_margen_negativo": productos_margen_negativo,
+        "categorias_rentabilidad": categorias_rentabilidad,
+        "cantidad_margen_negativo": len(productos_margen_negativo),
+        "cantidad_categorias": len(categorias_rentabilidad),
     }
-
 
 
 def generar_pdf(productos, metricas):
@@ -400,6 +399,45 @@ def generar_pdf(productos, metricas):
         ("TEXTCOLOR", (3, 1), (3, -1), GREEN),
     ]))
     elementos.append(tabla_top)
+
+    # RENTABILIDAD POR CATEGORÍA
+    elementos.append(PageBreak())
+    elementos += [Paragraph("Análisis por categoría", estilos["TCoverTitle"]),
+                  Paragraph("Valoración y ganancia potencial agrupadas por categoría.", estilos["TSubtitle"]),
+                  Spacer(1, 12)]
+    categorias = [["CATEGORÍA", "PRODUCTOS", "UNIDADES", "VALOR COMPRA", "VENTA POTENCIAL", "GANANCIA", "MARGEN"]]
+    for item in metricas.get("categorias_rentabilidad", []):
+        categorias.append([celda(item["categoria"]), str(item["productos"]), f'{item["unidades"]:,}',
+                           moneda(item["valor_compra"]), moneda(item["valor_venta"]),
+                           moneda(item["ganancia"]), f'{item["margen"]:.2f}%'])
+    if len(categorias) == 1:
+        categorias.append(["—", "0", "0", "—", "—", "—", "—"])
+    tabla_categorias = Table(categorias, repeatRows=1,
+        colWidths=[ancho_util*.22, ancho_util*.10, ancho_util*.10, ancho_util*.15,
+                   ancho_util*.16, ancho_util*.15, ancho_util*.12])
+    tabla_categorias.setStyle(tabla_estilo(padding=5))
+    tabla_categorias.setStyle(TableStyle([("ALIGN", (1, 1), (-1, -1), "RIGHT"),
+                                          ("TEXTCOLOR", (5, 1), (5, -1), GREEN)]))
+    elementos.append(tabla_categorias)
+
+    elementos.append(Spacer(1, 18))
+    elementos.append(Paragraph("Productos con margen negativo", estilos["TSection"]))
+    elementos.append(Paragraph("Productos cuyo precio de venta unitario es inferior a su costo de compra.", estilos["TBodySmall"]))
+    elementos.append(Spacer(1, 7))
+    negativos = [["CÓDIGO", "PRODUCTO", "CATEGORÍA", "COSTO", "VENTA", "PÉRDIDA / UNIDAD", "MARGEN"]]
+    for item in metricas.get("productos_margen_negativo", []):
+        negativos.append([celda(item["codigo"]), celda(item["nombre"]), celda(item["categoria"]),
+                          moneda(item["precio_compra"]), moneda(item["precio_venta"]),
+                          moneda(item["ganancia_unitaria"]), f'{item["margen"]:.2f}%'])
+    if len(negativos) == 1:
+        negativos.append(["—", "No se detectaron productos con margen negativo", "—", "—", "—", "—", "—"])
+    tabla_negativos = Table(negativos, repeatRows=1,
+        colWidths=[ancho_util*.12, ancho_util*.22, ancho_util*.16, ancho_util*.12,
+                   ancho_util*.12, ancho_util*.16, ancho_util*.10])
+    tabla_negativos.setStyle(tabla_estilo(padding=4))
+    tabla_negativos.setStyle(TableStyle([("ALIGN", (3, 1), (-1, -1), "RIGHT"),
+                                         ("TEXTCOLOR", (5, 1), (5, -1), RED)]))
+    elementos.append(tabla_negativos)
 
     # ALERTAS DE STOCK
     elementos.append(PageBreak())
