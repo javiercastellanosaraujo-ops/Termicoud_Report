@@ -6,6 +6,7 @@ from pathlib import Path
 from datetime import datetime
 
 from main import cargar_inventario, cargar_excel, calcular_metricas, generar_pdf
+from alertas import sincronizar_alertas, listar_alertas, obtener_resumen, marcar_atendida
 
 
 # ---------------- CONFIGURACIÓN ----------------
@@ -143,6 +144,11 @@ def cargar_datos():
             raise FileNotFoundError("No se encontró el Excel seleccionado.")
 
         productos = cargar_excel(archivo_seleccionado)
+        # La sincronización no debe impedir la carga del panel si falla SQLite.
+        try:
+            sincronizar_alertas(productos)
+        except Exception as error_alertas:
+            print(f"No se pudieron sincronizar las alertas: {error_alertas}")
 
         metricas = calcular_metricas(productos)
         actualizar_panel(metricas)
@@ -600,6 +606,159 @@ def abrir_historial():
     cargar_historial()
 
 
+
+def abrir_alertas_inteligentes():
+    """Panel de alertas persistentes basadas en el Excel activo."""
+    try:
+        productos = cargar_excel(archivo_seleccionado)
+        sincronizar_alertas(productos)
+    except Exception as error:
+        messagebox.showerror("Alertas inteligentes", str(error))
+        return
+
+    panel = tk.Toplevel(ventana)
+    panel.title("Alertas inteligentes | Termicoud AutoReport")
+    panel.geometry("1180x760")
+    panel.minsize(960, 620)
+    panel.configure(bg=FONDO)
+
+    encabezado = tk.Frame(panel, bg=FONDO)
+    encabezado.pack(fill="x", padx=26, pady=(22, 14))
+    tk.Label(encabezado, text="CONTROL PREVENTIVO / INVENTARIO",
+             font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w")
+    tk.Label(encabezado, text="Alertas inteligentes",
+             font=("Segoe UI", 24, "bold"), fg=TEXTO, bg=FONDO).pack(anchor="w", pady=(2, 1))
+    tk.Label(encabezado,
+             text="Incidencias detectadas automáticamente en el inventario seleccionado.",
+             font=("Segoe UI", 10), fg=GRIS, bg=FONDO).pack(anchor="w")
+
+    resumen_frame = tk.Frame(panel, bg=FONDO)
+    resumen_frame.pack(fill="x", padx=20, pady=(0, 14))
+
+    def tarjeta_resumen(titulo, color):
+        tarjeta = tk.Frame(resumen_frame, bg=BLANCO, padx=16, pady=13,
+                           highlightthickness=1, highlightbackground="#DCE5F2")
+        tarjeta.pack(side="left", fill="both", expand=True, padx=6)
+        tk.Frame(tarjeta, bg=color, width=4).pack(side="left", fill="y", padx=(0, 11))
+        bloque = tk.Frame(tarjeta, bg=BLANCO)
+        bloque.pack(side="left", fill="both", expand=True)
+        tk.Label(bloque, text=titulo.upper(), font=("Segoe UI", 8, "bold"),
+                 fg=GRIS, bg=BLANCO).pack(anchor="w")
+        valor = tk.Label(bloque, text="0", font=("Segoe UI", 21, "bold"),
+                         fg=color, bg=BLANCO)
+        valor.pack(anchor="w", pady=(5, 0))
+        return valor
+
+    valor_activas = tarjeta_resumen("Activas", AZUL)
+    valor_criticas = tarjeta_resumen("Críticas", ROJO)
+    valor_atendidas = tarjeta_resumen("Atendidas", VERDE)
+    valor_resueltas = tarjeta_resumen("Resueltas", GRIS)
+
+    contenedor = tk.Frame(panel, bg=BLANCO, padx=18, pady=15,
+                          highlightthickness=1, highlightbackground="#DCE5F2")
+    contenedor.pack(fill="both", expand=True, padx=26, pady=(0, 18))
+
+    barra = tk.Frame(contenedor, bg=BLANCO)
+    barra.pack(fill="x", pady=(0, 12))
+    tk.Label(barra, text="Incidencias detectadas", font=("Segoe UI", 12, "bold"),
+             fg=TEXTO, bg=BLANCO).pack(side="left")
+    filtro = ttk.Combobox(
+        barra, values=["Todas", "Activas", "Atendidas", "Críticas", "Prioridad alta", "Resueltas"],
+        state="readonly", width=16, font=("Segoe UI", 9)
+    )
+    filtro.set("Todas")
+    filtro.pack(side="right")
+
+    marco_tabla = tk.Frame(contenedor, bg=BLANCO)
+    marco_tabla.pack(fill="both", expand=True)
+    columnas = ("codigo", "producto", "tipo", "prioridad", "stock", "minimo", "estado", "fecha")
+    tabla = ttk.Treeview(marco_tabla, columns=columnas, show="headings", height=14)
+    encabezados_tabla = {
+        "codigo": "Código", "producto": "Producto", "tipo": "Tipo de alerta",
+        "prioridad": "Prioridad", "stock": "Stock", "minimo": "Mínimo",
+        "estado": "Estado", "fecha": "Detectada"
+    }
+    anchos = {"codigo": 105, "producto": 205, "tipo": 150, "prioridad": 90,
+              "stock": 65, "minimo": 65, "estado": 95, "fecha": 135}
+    for columna in columnas:
+        tabla.heading(columna, text=encabezados_tabla[columna])
+        tabla.column(columna, width=anchos[columna],
+                     minwidth=55, anchor="center" if columna not in ("producto", "tipo") else "w",
+                     stretch=True)
+    scroll = ttk.Scrollbar(marco_tabla, orient="vertical", command=tabla.yview)
+    tabla.configure(yscrollcommand=scroll.set)
+    tabla.pack(side="left", fill="both", expand=True)
+    scroll.pack(side="right", fill="y")
+    tabla.tag_configure("critica", foreground=ROJO, background="#FFF5F5")
+    tabla.tag_configure("alta", foreground="#B7791F", background="#FFFBEB")
+    tabla.tag_configure("atendida", foreground=VERDE, background="#F0FDF4")
+    tabla.tag_configure("resuelta", foreground=GRIS, background="#F7F9FC")
+
+    pie = tk.Frame(contenedor, bg=BLANCO)
+    pie.pack(fill="x", pady=(13, 0))
+    nota = tk.Label(
+        pie,
+        text="Las alertas se resuelven automáticamente cuando el Excel deja de cumplir la condición.",
+        font=("Segoe UI", 8), fg=GRIS, bg=BLANCO
+    )
+    nota.pack(side="left")
+
+    def actualizar():
+        try:
+            inventario_actual = cargar_excel(archivo_seleccionado)
+            sincronizar_alertas(inventario_actual)
+            resumen = obtener_resumen()
+            valor_activas.config(text=str(resumen["activas"]))
+            valor_criticas.config(text=str(resumen["criticas"]))
+            valor_atendidas.config(text=str(resumen["atendidas"]))
+            valor_resueltas.config(text=str(resumen["resueltas"]))
+            tabla.delete(*tabla.get_children())
+            for alerta in listar_alertas(filtro.get()):
+                prioridad = alerta["prioridad"]
+                estado_alerta = alerta["estado"]
+                etiqueta_tipo = {
+                    "agotado": "Producto agotado",
+                    "stock_bajo": "Stock bajo",
+                    "margen_negativo": "Margen negativo"
+                }.get(alerta["tipo"], alerta["tipo"])
+                fecha = alerta["creada_en"].replace("T", " ")[:16]
+                tag = ("resuelta" if estado_alerta == "Resuelta" else
+                       "atendida" if estado_alerta == "Atendida" else
+                       "critica" if prioridad == "Crítica" else "alta")
+                tabla.insert(
+                    "", "end", iid=str(alerta["id"]),
+                    values=(alerta["codigo"], alerta["producto"], etiqueta_tipo,
+                            prioridad, alerta["stock"], alerta["stock_minimo"],
+                            estado_alerta, fecha), tags=(tag,)
+                )
+        except Exception as error:
+            messagebox.showerror("Alertas inteligentes", str(error), parent=panel)
+
+    def atender_seleccionada():
+        seleccion = tabla.selection()
+        if not seleccion:
+            messagebox.showinfo("Alertas", "Selecciona una alerta activa para marcarla como atendida.", parent=panel)
+            return
+        marcar_atendida(int(seleccion[0]))
+        actualizar()
+
+    filtro.bind("<<ComboboxSelected>>", lambda _e: actualizar())
+    tk.Button(
+        pie, text="Marcar como atendida", command=atender_seleccionada,
+        font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
+        activebackground="#1D4ED8", relief="flat", padx=14, pady=9,
+        cursor="hand2", bd=0
+    ).pack(side="right", padx=(8, 0))
+    tk.Button(
+        pie, text="Actualizar alertas", command=actualizar,
+        font=("Segoe UI", 9, "bold"), fg=AZUL, bg="#EAF1FF",
+        activebackground="#DCE8FF", relief="flat", padx=14, pady=9,
+        cursor="hand2", bd=0
+    ).pack(side="right")
+
+    actualizar()
+
+
 def abrir_inventario():
     from openpyxl import load_workbook
 
@@ -992,6 +1151,7 @@ def boton_menu(texto, comando):
 
 boton_menu("▦   Panel general", cargar_datos)
 boton_menu("▣   Inventario", abrir_inventario)
+boton_menu("⚠   Alertas inteligentes", abrir_alertas_inteligentes)
 boton_menu("＋   Seleccionar Excel", seleccionar_excel)
 boton_menu("▧   Historial de reportes", abrir_historial)
 activar_menu(botones_navegacion[0])
