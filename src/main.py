@@ -350,7 +350,7 @@ def generar_pdf(productos, metricas):
             Paragraph(etiqueta, estilos["TKpiLabel"]),
             Paragraph(f'<font color="{color_valor.hexval()}"><b>{valor}</b></font>', estilos["TKpiValue"])
         ]
-        tarjeta = Table([[contenido]], colWidths=[(ancho_util - 5 * 8) / 6])
+        tarjeta = Table([[contenido]], colWidths=[(ancho_util - 3 * 8) / 4])
         tarjeta.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -1), fondo),
             ("BOX", (0, 0), (-1, -1), 0.6, LINE),
