@@ -62,8 +62,28 @@ def sincronizar_alertas(productos):
     presentes = set()
     creadas = 0
     resueltas = 0
+    ahora = datetime.now().isoformat(timespec="seconds")
     conexion = _conexion()
     try:
+        # Conserva el registro más reciente de cada incidencia abierta.
+        # Los duplicados antiguos se archivan; no se borran ni se cuentan como resueltos.
+        duplicados = conexion.execute(
+            """SELECT codigo, tipo, GROUP_CONCAT(id) AS ids, COUNT(*) AS total
+               FROM alertas WHERE estado IN ('Activa','Atendida')
+               GROUP BY codigo, tipo HAVING COUNT(*) > 1"""
+        ).fetchall()
+        for grupo in duplicados:
+            filas = conexion.execute(
+                """SELECT id FROM alertas WHERE codigo=? AND tipo=?
+                   AND estado IN ('Activa','Atendida') ORDER BY id DESC""",
+                (grupo["codigo"], grupo["tipo"])
+            ).fetchall()
+            for duplicada in filas[1:]:
+                conexion.execute(
+                    """UPDATE alertas SET estado='Duplicada', actualizada_en=?
+                       WHERE id=?""",
+                    (ahora, duplicada["id"])
+                )
         for producto in productos:
             codigo = str(producto.get("codigo", "")).strip()
             if not codigo:
@@ -115,21 +135,24 @@ def listar_alertas(filtro="Todas"):
     try:
         consulta = "SELECT * FROM alertas"
         condiciones = []
-        if filtro == "Activas":
+        if filtro == "Pendientes":
+            condiciones.append("estado IN ('Activa','Atendida')")
+        elif filtro == "Activas":
             condiciones.append("estado='Activa'")
         elif filtro == "Atendidas":
             condiciones.append("estado='Atendida'")
-        elif filtro == "Resueltas":
+        elif filtro == "Resueltas (historial)":
             condiciones.append("estado='Resuelta'")
         elif filtro == "Críticas":
-            condiciones.append("prioridad='Crítica' AND estado!='Resuelta'")
+            condiciones.append("prioridad='Crítica' AND estado IN ('Activa','Atendida')")
         elif filtro == "Prioridad alta":
-            condiciones.append("prioridad='Alta' AND estado!='Resuelta'")
-        else:
-            condiciones.append("estado!='Resuelta'")
+            condiciones.append("prioridad='Alta' AND estado IN ('Activa','Atendida')")
+        elif filtro == "Duplicadas archivadas":
+            condiciones.append("estado='Duplicada'")
         consulta += " WHERE " + " AND ".join(condiciones)
-        consulta += """ ORDER BY CASE prioridad WHEN 'Crítica' THEN 0 WHEN 'Alta' THEN 1 ELSE 2 END,
-                       CASE estado WHEN 'Activa' THEN 0 WHEN 'Atendida' THEN 1 ELSE 2 END,
+        consulta += """ ORDER BY CASE estado WHEN 'Activa' THEN 0 WHEN 'Atendida' THEN 1
+                       WHEN 'Resuelta' THEN 2 ELSE 3 END,
+                       CASE prioridad WHEN 'Crítica' THEN 0 WHEN 'Alta' THEN 1 ELSE 2 END,
                        creada_en DESC"""
         return [dict(fila) for fila in conexion.execute(consulta).fetchall()]
     finally:
