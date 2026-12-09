@@ -695,6 +695,7 @@ def abrir_alertas_inteligentes():
     tabla.tag_configure("alta", foreground="#B7791F", background="#FFFBEB")
     tabla.tag_configure("atendida", foreground=VERDE, background="#F0FDF4")
     tabla.tag_configure("resuelta", foreground=GRIS, background="#F7F9FC")
+    tabla.tag_configure("duplicada", foreground=GRIS, background="#F2F4F7")
 
     detalle = tk.Label(
         contenedor, text="Selecciona una alerta para consultar su detalle y las acciones registradas.",
@@ -733,7 +734,8 @@ def abrir_alertas_inteligentes():
                     "margen_negativo": "Margen negativo"
                 }.get(alerta["tipo"], alerta["tipo"])
                 fecha = alerta["creada_en"].replace("T", " ")[:16]
-                tag = ("resuelta" if estado_alerta == "Resuelta" else
+                tag = ("duplicada" if estado_alerta == "Duplicada" else
+                       "resuelta" if estado_alerta == "Resuelta" else
                        "atendida" if estado_alerta == "Atendida" else
                        "critica" if prioridad == "Crítica" else "alta")
                 tabla.insert(
