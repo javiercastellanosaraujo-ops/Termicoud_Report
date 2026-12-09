@@ -381,7 +381,7 @@ def generar_pdf(productos, metricas):
         dibujo.add(String(0, dibujo.height - 13, titulo, fontName="Helvetica-Bold", fontSize=9, fillColor=NAVY))
         maximo = max([abs(float(v)) for _, v, _ in datos] or [1]) or 1
         for indice, (etiqueta, valor, color_barra) in enumerate(datos):
-            y = dibujo.height - 34 - (indice + 1) * alto_fila
+            y = dibujo.height - 28 - (indice + 1) * alto_fila
             dibujo.add(String(0, y + 5, str(etiqueta)[:27], fontName="Helvetica", fontSize=7.5, fillColor=INK))
             x_barra = 145
             ancho_max = dibujo.width - 225
