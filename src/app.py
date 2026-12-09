@@ -766,17 +766,83 @@ def abrir_alertas_inteligentes():
         alerta = seleccion_actual()
         if not alerta:
             return
+
         tipos = {"agotado": "Producto agotado", "stock_bajo": "Stock bajo",
                  "margen_negativo": "Margen negativo"}
-        observaciones = alerta.get("observaciones") or "Sin acciones registradas."
-        atendida = (alerta.get("atendida_en") or "No registrada").replace("T", " ")
-        resuelta = (alerta.get("resuelta_en") or "Pendiente").replace("T", " ")
-        detalle.config(
-            text=f'{alerta["codigo"]} · {alerta["producto"]} | '
-                 f'{tipos.get(alerta["tipo"], alerta["tipo"])} | '
-                 f'Estado: {alerta["estado"]} | Atención: {atendida} | '
-                 f'Resolución: {resuelta} | Acción: {observaciones}'
+        ventana_detalle = tk.Toplevel(panel)
+        ventana_detalle.title("Detalle de alerta | Termicoud AutoReport")
+        ventana_detalle.transient(panel)
+        ventana_detalle.configure(bg=FONDO)
+        ventana_detalle.geometry("620x590")
+        ventana_detalle.minsize(520, 480)
+
+        tk.Label(ventana_detalle, text="DETALLE / TRAZABILIDAD",
+                 font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO
+                 ).pack(anchor="w", padx=22, pady=(20, 4))
+        tk.Label(ventana_detalle, text=alerta.get("producto") or "Producto",
+                 font=("Segoe UI", 19, "bold"), fg=TEXTO, bg=FONDO
+                 ).pack(anchor="w", padx=22)
+        tk.Label(ventana_detalle,
+                 text=f'{alerta.get("codigo", "—")}  ·  {tipos.get(alerta.get("tipo"), alerta.get("tipo", "—"))}',
+                 font=("Segoe UI", 10), fg=GRIS, bg=FONDO
+                 ).pack(anchor="w", padx=22, pady=(3, 14))
+
+        cuerpo = tk.Frame(ventana_detalle, bg=BLANCO, padx=18, pady=16,
+                          highlightthickness=1, highlightbackground="#DCE5F2")
+        cuerpo.pack(fill="both", expand=True, padx=20, pady=(0, 14))
+
+        datos = [
+            ("Estado", alerta.get("estado") or "—"),
+            ("Prioridad", alerta.get("prioridad") or "—"),
+            ("Categoría", alerta.get("categoria") or "—"),
+            ("Stock actual", str(alerta.get("stock", "—"))),
+            ("Stock mínimo", str(alerta.get("stock_minimo", "—"))),
+            ("Detectada", (alerta.get("creada_en") or "—").replace("T", " ")),
+            ("Atendida", (alerta.get("atendida_en") or "No registrada").replace("T", " ")),
+            ("Resuelta", (alerta.get("resuelta_en") or "Pendiente").replace("T", " ")),
+        ]
+        for indice, (etiqueta, valor) in enumerate(datos):
+            fila = tk.Frame(cuerpo, bg=BLANCO)
+            fila.pack(fill="x", pady=3)
+            tk.Label(fila, text=etiqueta, width=16, anchor="w",
+                     font=("Segoe UI", 9, "bold"), fg=GRIS, bg=BLANCO
+                     ).pack(side="left")
+            tk.Label(fila, text=valor, anchor="w", justify="left",
+                     font=("Segoe UI", 9), fg=TEXTO, bg=BLANCO
+                     ).pack(side="left", fill="x", expand=True)
+
+        tk.Frame(cuerpo, bg="#DCE5F2", height=1).pack(fill="x", pady=12)
+        tk.Label(cuerpo, text="MOTIVO / ACCIÓN REGISTRADA",
+                 font=("Segoe UI", 9, "bold"), fg=AZUL, bg=BLANCO
+                 ).pack(anchor="w", pady=(0, 7))
+        observaciones = alerta.get("observaciones") or "Todavía no se ha registrado ningún motivo o acción."
+        campo_observaciones = tk.Text(
+            cuerpo, height=6, wrap="word", font=("Segoe UI", 10),
+            relief="solid", bd=1, padx=10, pady=8,
+            bg="#F8FAFC", fg=TEXTO
         )
+        campo_observaciones.pack(fill="both", expand=True)
+        campo_observaciones.insert("1.0", observaciones)
+        campo_observaciones.config(state="disabled")
+
+        tk.Button(ventana_detalle, text="Cerrar", command=ventana_detalle.destroy,
+                  font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
+                  activebackground="#1D4ED8", relief="flat", padx=22, pady=9,
+                  cursor="hand2", bd=0).pack(anchor="e", padx=20, pady=(0, 16))
+
+    def actualizar_resumen_seleccion(_evento=None):
+        seleccion = tabla.selection()
+        if not seleccion:
+            detalle.config(text="Selecciona una alerta para consultar su detalle y las acciones registradas.")
+            return
+        alerta = obtener_alerta(int(seleccion[0]))
+        if alerta:
+            detalle.config(
+                text=f'{alerta.get("codigo", "—")} · {alerta.get("producto", "—")} | '
+                     f'Estado: {alerta.get("estado", "—")} | '
+                     f'Motivo/acción: {"Registrado" if alerta.get("observaciones") else "Sin registrar"}. '
+                     f'Pulsa «Ver detalle» para consultar toda la información.'
+            )
 
     def registrar_atencion():
         alerta = seleccion_actual()
@@ -861,7 +927,7 @@ def abrir_alertas_inteligentes():
         cursor="hand2", bd=0
     ).pack(side="right", padx=(6, 0))
 
-    tabla.bind("<<TreeviewSelect>>", lambda _e: ver_detalle())
+    tabla.bind("<<TreeviewSelect>>", actualizar_resumen_seleccion)
     filtro.bind("<<ComboboxSelected>>", lambda _e: actualizar())
 
 
