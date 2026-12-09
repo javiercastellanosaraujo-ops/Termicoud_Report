@@ -652,7 +652,7 @@ def abrir_alertas_inteligentes():
     valor_activas = tarjeta_resumen("Activas", AZUL)
     valor_criticas = tarjeta_resumen("Críticas", ROJO)
     valor_atendidas = tarjeta_resumen("Atendidas", VERDE)
-    valor_resueltas = tarjeta_resumen("Resueltas", GRIS)
+    valor_resueltas = tarjeta_resumen("Resueltas (historial)", GRIS)
 
     contenedor = tk.Frame(panel, bg=BLANCO, padx=18, pady=15,
                           highlightthickness=1, highlightbackground="#DCE5F2")
@@ -663,11 +663,13 @@ def abrir_alertas_inteligentes():
     tk.Label(barra, text="Incidencias detectadas", font=("Segoe UI", 12, "bold"),
              fg=TEXTO, bg=BLANCO).pack(side="left")
     filtro = ttk.Combobox(
-        barra, values=["Todas", "Activas", "Atendidas", "Críticas", "Prioridad alta", "Resueltas"],
-        state="readonly", width=16, font=("Segoe UI", 9)
+        barra,
+        values=["Pendientes", "Todas", "Activas", "Atendidas", "Críticas",
+                "Prioridad alta", "Resueltas (historial)", "Duplicadas archivadas"],
+        state="readonly", width=22, font=("Segoe UI", 9)
     )
-    filtro.set("Todas")
-    filtro.pack(side="right")
+    filtro.set("Pendientes")
+    filtro.pack(side="left", padx=(18, 0))
 
     marco_tabla = tk.Frame(contenedor, bg=BLANCO)
     marco_tabla.pack(fill="both", expand=True)
@@ -704,7 +706,7 @@ def abrir_alertas_inteligentes():
     pie.pack(fill="x", side="bottom", pady=(10, 0))
     nota = tk.Label(
         pie,
-        text="Las alertas se resuelven al corregir la condición en el Excel y actualizar.",
+        text="Pendientes = activas y atendidas. El historial conserva las alertas resueltas; los duplicados se archivan.",
         font=("Segoe UI", 8), fg=GRIS, bg=BLANCO
     )
     nota.pack(side="left")
@@ -851,7 +853,7 @@ def abrir_alertas_inteligentes():
         cursor="hand2", bd=0
     ).pack(side="right", padx=(6, 0))
     tk.Button(
-        barra, text="Actualizar alertas", command=actualizar,
+        barra, text="Actualizar", command=actualizar,
         font=("Segoe UI", 9, "bold"), fg=AZUL, bg="#EAF1FF",
         activebackground="#DCE8FF", relief="flat", padx=14, pady=9,
         cursor="hand2", bd=0
