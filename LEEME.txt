@@ -1,0 +1,28 @@
+TERMICLOUD AUTOREPORT - ACTUALIZACIÓN DEL ANÁLISIS DE RENTABILIDAD
+
+ARCHIVOS INCLUIDOS
+- src/app.py
+- src/main.py
+
+INSTALACIÓN
+1. Cierra Termicoud AutoReport.
+2. Haz una copia de seguridad de tu carpeta actual.
+3. Dentro de tu proyecto, reemplaza únicamente:
+   - src/app.py
+   - src/main.py
+4. NO reemplaces ni elimines las carpetas data/ y reports/.
+5. Ejecuta la aplicación como lo haces normalmente.
+
+MÓDULO AÑADIDO
+En el menú lateral aparece "Rentabilidad". Incluye:
+1. Ganancia potencial por unidad y por producto.
+2. Margen porcentual individual.
+3. Ranking de 10 productos más y menos rentables.
+4. Detección de productos cuyo precio de venta es inferior al costo.
+5. Valor de compra de las existencias clasificadas con stock bajo.
+6. Secciones ampliadas en el PDF con ranking de menor rentabilidad y productos con margen negativo.
+
+También se unificó la lectura del Excel para que el panel, el inventario, el módulo de rentabilidad y el PDF usen el mismo lector y la normalización de encabezados.
+
+IMPORTANTE
+Los importes son estimaciones potenciales calculadas a partir del costo, precio de venta y stock del Excel. No representan ventas realizadas ni utilidad contable.
