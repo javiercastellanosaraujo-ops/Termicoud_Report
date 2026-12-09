@@ -174,7 +174,7 @@ def actualizar_tabla_rentabilidad(metricas):
 
 
 def abrir_rentabilidad_detallada():
-    """Muestra el desglose de rentabilidad calculado desde el Excel actual."""
+    """Muestra el análisis financiero del inventario con tablas y gráfico adaptable."""
     try:
         productos = cargar_excel(archivo_seleccionado)
         metricas = calcular_metricas(productos)
@@ -182,19 +182,24 @@ def abrir_rentabilidad_detallada():
         messagebox.showerror("Rentabilidad", str(error))
         return
 
+    def moneda(valor):
+        return f"${float(valor or 0):,.2f}"
+
     detalle = tk.Toplevel(ventana)
     detalle.title("Rentabilidad detallada | Termicoud AutoReport")
-    detalle.geometry("1180x760")
-    detalle.minsize(950, 620)
+    detalle.geometry("1180x820")
+    detalle.minsize(900, 650)
     detalle.configure(bg=FONDO)
 
-    tk.Label(detalle, text="ANÁLISIS FINANCIERO / INVENTARIO",
-             font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w", padx=24, pady=(20, 2))
-    tk.Label(detalle, text="Rentabilidad detallada",
-             font=("Segoe UI", 23, "bold"), fg=TEXTO, bg=FONDO).pack(anchor="w", padx=24)
-    tk.Label(detalle,
+    encabezado = tk.Frame(detalle, bg=FONDO)
+    encabezado.pack(fill="x", padx=24, pady=(18, 12))
+    tk.Label(encabezado, text="ANÁLISIS FINANCIERO / INVENTARIO",
+             font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w")
+    tk.Label(encabezado, text="Rentabilidad detallada",
+             font=("Segoe UI", 23, "bold"), fg=TEXTO, bg=FONDO).pack(anchor="w")
+    tk.Label(encabezado,
              text="Proyecciones basadas en precios y existencias; no representan ventas realizadas.",
-             font=("Segoe UI", 9), fg=GRIS, bg=FONDO).pack(anchor="w", padx=24, pady=(3, 14))
+             font=("Segoe UI", 9), fg=GRIS, bg=FONDO).pack(anchor="w", pady=(3, 0))
 
     resumen = tk.Frame(detalle, bg=FONDO)
     resumen.pack(fill="x", padx=18, pady=(0, 12))
@@ -202,7 +207,7 @@ def abrir_rentabilidad_detallada():
         ("Margen global", f'{metricas["margen_ganancia"]:.2f}%', AZUL),
         ("Productos con pérdida por unidad", str(metricas["cantidad_margen_negativo"]), ROJO),
         ("Categorías analizadas", str(metricas["cantidad_categorias"]), VERDE),
-        ("Ganancia potencial", "$" + format(metricas["ganancia_potencial"], ",.2f"), VERDE),
+        ("Ganancia potencial", moneda(metricas["ganancia_potencial"]), VERDE),
     ]
     for titulo, valor, color in indicadores:
         tarjeta = tk.Frame(resumen, bg=BLANCO, padx=14, pady=12,
@@ -212,61 +217,142 @@ def abrir_rentabilidad_detallada():
         tk.Label(tarjeta, text=valor, font=("Segoe UI", 16, "bold"),
                  fg=color, bg=BLANCO).pack(anchor="w", pady=(5, 0))
 
-    contenedor = tk.Frame(detalle, bg=FONDO)
-    contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+    # El contenido puede desplazarse en pantallas pequeñas.
+    zona = tk.Frame(detalle, bg=FONDO)
+    zona.pack(fill="both", expand=True, padx=18, pady=(0, 18))
+    lienzo = tk.Canvas(zona, bg=FONDO, highlightthickness=0)
+    scroll_general = ttk.Scrollbar(zona, orient="vertical", command=lienzo.yview)
+    contenido = tk.Frame(lienzo, bg=FONDO)
+    ventana_contenido = lienzo.create_window((0, 0), window=contenido, anchor="nw")
+    contenido.bind("<Configure>", lambda _e: lienzo.configure(scrollregion=lienzo.bbox("all")))
+    lienzo.bind("<Configure>", lambda e: lienzo.itemconfigure(ventana_contenido, width=e.width))
+    lienzo.configure(yscrollcommand=scroll_general.set)
+    lienzo.pack(side="left", fill="both", expand=True)
+    scroll_general.pack(side="right", fill="y")
 
-    def crear_tabla(titulo, columnas, encabezados, filas, anchos=None, altura=7):
-        panel = tk.Frame(contenedor, bg=BLANCO, padx=12, pady=10,
+    def crear_tabla(titulo, columnas, encabezados, filas, anchos=None, altura=6,
+                    mensaje_vacio=None):
+        panel = tk.Frame(contenido, bg=BLANCO, padx=12, pady=10,
                          highlightthickness=1, highlightbackground=BORDE)
-        panel.pack(fill="both", expand=True, pady=6)
+        panel.pack(fill="x", expand=True, pady=6)
         tk.Label(panel, text=titulo, font=("Segoe UI", 11, "bold"),
                  fg=TEXTO, bg=BLANCO).pack(anchor="w", pady=(0, 7))
-        tabla = ttk.Treeview(panel, columns=columnas, show="headings", height=altura)
+        marco_tabla = tk.Frame(panel, bg=BLANCO)
+        marco_tabla.pack(fill="both", expand=True)
+        tabla = ttk.Treeview(marco_tabla, columns=columnas, show="headings", height=altura)
+        barra_y = ttk.Scrollbar(marco_tabla, orient="vertical", command=tabla.yview)
+        barra_x = ttk.Scrollbar(marco_tabla, orient="horizontal", command=tabla.xview)
+        tabla.configure(yscrollcommand=barra_y.set, xscrollcommand=barra_x.set)
         for columna, encabezado in zip(columnas, encabezados):
             tabla.heading(columna, text=encabezado)
-            tabla.column(columna, width=(anchos or {}).get(columna, 120), anchor="center", stretch=True)
+            tabla.column(columna, width=(anchos or {}).get(columna, 120),
+                         minwidth=75, anchor="center", stretch=True)
+        tabla.grid(row=0, column=0, sticky="nsew")
+        barra_y.grid(row=0, column=1, sticky="ns")
+        barra_x.grid(row=1, column=0, sticky="ew")
+        marco_tabla.grid_rowconfigure(0, weight=1)
+        marco_tabla.grid_columnconfigure(0, weight=1)
         for fila in filas:
             tabla.insert("", "end", values=fila)
-        tabla.pack(fill="both", expand=True)
+        if not filas and mensaje_vacio:
+            etiqueta_vacia = tk.Label(
+                marco_tabla, text=mensaje_vacio, font=("Segoe UI", 10),
+                fg=GRIS, bg=BLANCO, anchor="center"
+            )
+            etiqueta_vacia.place(relx=0.5, rely=0.5, anchor="center")
+            tabla.bind("<Configure>", lambda _e, lbl=etiqueta_vacia: lbl.lift())
         return tabla
 
+    categorias = metricas["categorias_rentabilidad"]
     filas_categorias = [
-        (c["categoria"], c["productos"], c["unidades"],
-         "$" + format(c["valor_compra"], ",.2f"),
-         "$" + format(c["valor_venta"], ",.2f"),
-         "$" + format(c["ganancia"], ",.2f"), f'{c["margen"]:.2f}%')
-        for c in metricas["categorias_rentabilidad"]
+        (c["categoria"], c["productos"], c["unidades"], moneda(c["valor_compra"]),
+         moneda(c["valor_venta"]), moneda(c["ganancia"]), f'{c["margen"]:.2f}%')
+        for c in categorias
     ]
-    crear_tabla("Rentabilidad por categoría",
+    crear_tabla(
+        "Rentabilidad por categoría",
         ("categoria", "productos", "unidades", "compra", "venta", "ganancia", "margen"),
         ("Categoría", "Productos", "Unidades", "Valor compra", "Venta potencial", "Ganancia", "Margen"),
-        filas_categorias, {"categoria": 180, "compra": 120, "venta": 130, "ganancia": 120})
+        filas_categorias,
+        {"categoria": 150, "productos": 90, "unidades": 90, "compra": 125,
+         "venta": 135, "ganancia": 125, "margen": 90},
+        altura=max(3, min(6, len(filas_categorias)))
+    )
 
+    # Gráfico de barras nativo de Tkinter: no requiere instalar bibliotecas adicionales.
+    panel_grafico = tk.Frame(contenido, bg=BLANCO, padx=14, pady=12,
+                             highlightthickness=1, highlightbackground=BORDE)
+    panel_grafico.pack(fill="x", pady=6)
+    tk.Label(panel_grafico, text="Ganancia potencial por categoría",
+             font=("Segoe UI", 11, "bold"), fg=TEXTO, bg=BLANCO).pack(anchor="w")
+    tk.Label(panel_grafico, text="Comparación según las existencias actuales.",
+             font=("Segoe UI", 9), fg=GRIS, bg=BLANCO).pack(anchor="w", pady=(2, 8))
+    grafico = tk.Canvas(panel_grafico, height=max(190, 48 * max(1, len(categorias))),
+                        bg=BLANCO, highlightthickness=0)
+    grafico.pack(fill="x", expand=True)
+
+    def dibujar_grafico(_evento=None):
+        grafico.delete("all")
+        ancho = max(grafico.winfo_width(), 420)
+        alto = max(190, 48 * max(1, len(categorias)))
+        grafico.configure(height=alto)
+        maximo = max((max(0, float(c["ganancia"])) for c in categorias), default=0) or 1
+        margen_izq, margen_der = 135, 105
+        ancho_barra = max(80, ancho - margen_izq - margen_der)
+        for indice, categoria in enumerate(categorias):
+            y = 28 + indice * 48
+            valor = max(0, float(categoria["ganancia"]))
+            largo = ancho_barra * valor / maximo
+            grafico.create_text(margen_izq - 12, y + 11, text=str(categoria["categoria"]),
+                                anchor="e", fill=TEXTO, font=("Segoe UI", 9))
+            grafico.create_rectangle(margen_izq, y, margen_izq + ancho_barra, y + 23,
+                                     fill="#EEF3FB", outline="")
+            if largo > 0:
+                grafico.create_rectangle(margen_izq, y, margen_izq + largo, y + 23,
+                                         fill=AZUL, outline="")
+            grafico.create_text(min(margen_izq + ancho_barra + 8, ancho - 8), y + 11,
+                                text=moneda(valor), anchor="w", fill=VERDE,
+                                font=("Segoe UI", 9, "bold"))
+    grafico.bind("<Configure>", dibujar_grafico)
+    grafico.after_idle(dibujar_grafico)
+
+    negativos = metricas["productos_margen_negativo"]
     filas_negativas = [
-        (p["codigo"], p["nombre"], p["categoria"],
-         "$" + format(p["precio_compra"], ",.2f"),
-         "$" + format(p["precio_venta"], ",.2f"),
-         "$" + format(p["ganancia_unitaria"], ",.2f"), f'{p["margen"]:.2f}%')
-        for p in metricas["productos_margen_negativo"]
+        (p["codigo"], p["nombre"], p["categoria"], moneda(p["precio_compra"]),
+         moneda(p["precio_venta"]), moneda(p["ganancia_unitaria"]), f'{p["margen"]:.2f}%')
+        for p in negativos
     ]
-    if not filas_negativas:
-        filas_negativas = [("—", "No se detectaron productos con margen negativo", "—", "—", "—", "—", "—")]
-    crear_tabla("Productos con margen negativo (venta inferior al costo)",
+    crear_tabla(
+        "Productos con margen negativo (venta inferior al costo)",
         ("codigo", "nombre", "categoria", "compra", "venta", "perdida", "margen"),
         ("Código", "Producto", "Categoría", "Costo unitario", "Venta unit.", "Ganancia / unidad", "Margen"),
-        filas_negativas, {"codigo": 90, "nombre": 180, "categoria": 130})
+        filas_negativas,
+        {"codigo": 90, "nombre": 190, "categoria": 130, "compra": 125,
+         "venta": 125, "perdida": 145, "margen": 90},
+        altura=max(3, min(6, len(filas_negativas))),
+        mensaje_vacio="No se detectaron productos con margen negativo."
+    )
 
     filas_productos = [
-        (p["codigo"], p["nombre"], p["stock"],
-         "$" + format(p["ganancia_unitaria"], ",.2f"),
-         f'{p["margen"]:.2f}%', "$" + format(p["ganancia"], ",.2f"))
+        (p["codigo"], p["nombre"], p["stock"], moneda(p["ganancia_unitaria"]),
+         f'{p["margen"]:.2f}%', moneda(p["ganancia"]))
         for p in metricas["productos_mas_rentables"]
     ]
-    crear_tabla("Top 10 por ganancia potencial en existencias",
+    crear_tabla(
+        "Top 10 por ganancia potencial en existencias",
         ("codigo", "nombre", "stock", "ganancia_unidad", "margen", "ganancia"),
         ("Código", "Producto", "Stock", "Ganancia / unidad", "Margen", "Ganancia potencial"),
-        filas_productos, {"codigo": 90, "nombre": 190})
+        filas_productos,
+        {"codigo": 90, "nombre": 190, "stock": 90, "ganancia_unidad": 145,
+         "margen": 90, "ganancia": 155},
+        altura=max(3, min(10, len(filas_productos))),
+        mensaje_vacio="No hay productos para mostrar."
+    )
 
+    # Permite desplazar el contenido con la rueda del ratón.
+    def rueda(evento):
+        lienzo.yview_scroll(int(-1 * (evento.delta / 120)), "units")
+    lienzo.bind_all("<MouseWheel>", rueda)
 
 def generar_reporte():
     try:
