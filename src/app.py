@@ -444,8 +444,16 @@ def abrir_historial():
         fg=GRIS
     ).pack(anchor="w", pady=(4, 0))
 
-    contenedor = tk.Frame(historial, bg=BLANCO, highlightthickness=1, highlightbackground=BORDE)
-    contenedor.pack(fill="both", expand=True, padx=25, pady=15)
+    # La zona de acciones se reserva antes del contenedor expandible.
+    # Así los botones permanecen visibles incluso al reducir la ventana.
+    botones = tk.Frame(historial, bg=FONDO)
+    botones.pack(side="bottom", fill="x", padx=25, pady=(0, 20))
+
+    contenedor = tk.Frame(
+        historial, bg=BLANCO,
+        highlightthickness=1, highlightbackground=BORDE
+    )
+    contenedor.pack(fill="both", expand=True, padx=25, pady=(8, 15))
 
     columnas = ("archivo", "fecha", "tamano")
 
@@ -562,9 +570,6 @@ def abrir_historial():
                 f"No se pudo abrir el reporte:\n{error}",
                 parent=ventana
             )
-
-    botones = tk.Frame(historial, bg=FONDO)
-    botones.pack(fill="x", padx=25, pady=(0, 20))
 
     tk.Button(
         botones,
