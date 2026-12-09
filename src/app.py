@@ -33,8 +33,8 @@ actualizar_historial = None
 
 ventana = tk.Tk()
 ventana.title("Termicoud AutoReport")
-ventana.geometry("1240x800")
-ventana.minsize(1050, 680)
+ventana.geometry("1360x860")
+ventana.minsize(1120, 720)
 ventana.configure(bg=FONDO)
 
 # Estilos globales: tablas y controles consistentes en toda la aplicación.
@@ -54,8 +54,8 @@ estilo.configure(
 )
 estilo.configure(
     "Treeview.Heading",
-    background="#F1F5FB",
-    foreground="#475467",
+    background="#EAF0F8",
+    foreground="#344054",
     relief="flat",
     borderwidth=0,
     font=("Segoe UI", 9, "bold"),
@@ -86,7 +86,7 @@ estilo.configure(
 )
 estilo.configure(
     "Inventario.Treeview.Heading",
-    background="#EEF3FB",
+    background="#EAF0F8",
     foreground="#344054",
     relief="flat",
     borderwidth=0,
@@ -900,14 +900,14 @@ def abrir_inventario():
     mostrar_productos()
 
 
-sidebar = tk.Frame(ventana, bg=AZUL_OSCURO, width=248)
+sidebar = tk.Frame(ventana, bg=AZUL_OSCURO, width=264)
 sidebar.pack(side="left", fill="y")
 sidebar.pack_propagate(False)
 
 logo = tk.Label(
     sidebar,
-    text="●  TERMICOUD",
-    font=("Segoe UI", 18, "bold"),
+    text="◆  TERMICOUD",
+    font=("Segoe UI", 17, "bold"),
     fg=BLANCO,
     bg=AZUL_OSCURO
 )
@@ -920,7 +920,7 @@ subtitulo = tk.Label(
     fg="#7FAEFF",
     bg=AZUL_OSCURO
 )
-subtitulo.pack(anchor="w", padx=25, pady=(0, 42))
+subtitulo.pack(anchor="w", padx=25, pady=(0, 34))
 
 
 def boton_menu(texto, comando):
@@ -929,27 +929,27 @@ def boton_menu(texto, comando):
         text=texto,
         command=comando,
         font=("Segoe UI", 10, "bold"),
-        fg="#D5DEEC",
+        fg="#C8D4E5",
         bg=AZUL_OSCURO,
-        activebackground="#1B2A43",
+        activebackground="#1D3558",
         activeforeground=BLANCO,
         relief="flat",
         bd=0,
         anchor="w",
-        padx=22,
-        pady=15,
+        padx=20,
+        pady=14,
         cursor="hand2",
         highlightthickness=0
     )
-    boton.pack(fill="x", padx=12, pady=4)
-    boton.bind("<Enter>", lambda _e: boton.configure(bg="#17243A", fg=BLANCO))
-    boton.bind("<Leave>", lambda _e: boton.configure(bg=AZUL_OSCURO, fg="#D5DEEC"))
+    boton.pack(fill="x", padx=12, pady=3)
+    boton.bind("<Enter>", lambda _e: boton.configure(bg="#172B49", fg=BLANCO))
+    boton.bind("<Leave>", lambda _e: boton.configure(bg=AZUL_OSCURO, fg="#C8D4E5"))
     return boton
 
 
 boton_menu("▦   Panel general", cargar_datos)
 boton_menu("▣   Inventario", abrir_inventario)
-boton_menu("▤   Seleccionar Excel", seleccionar_excel)
+boton_menu("＋   Seleccionar Excel", seleccionar_excel)
 boton_menu("▧   Historial de reportes", abrir_historial)
 
 separador = tk.Frame(sidebar, bg="#34445C", height=1)
@@ -1055,8 +1055,9 @@ descripcion.pack(anchor="w", pady=(3, 12))
 
 # ---------------- ARCHIVO SELECCIONADO ----------------
 
-marco_archivo = tk.Frame(contenido, bg=BLANCO, padx=18, pady=14, highlightthickness=1, highlightbackground=BORDE)
-marco_archivo.pack(fill="x", pady=(0, 16))
+marco_archivo = tk.Frame(contenido, bg=BLANCO, padx=20, pady=16,
+                         highlightthickness=1, highlightbackground="#DCE5F2")
+marco_archivo.pack(fill="x", pady=(0, 20))
 
 tk.Label(
     marco_archivo,
@@ -1080,43 +1081,26 @@ etiqueta_archivo.pack(anchor="w", pady=(5, 0))
 
 
 marco_tarjetas = tk.Frame(contenido, bg=FONDO)
-marco_tarjetas.pack(fill="x", pady=(0, 16))
+marco_tarjetas.pack(fill="x", pady=(0, 20))
 
 def crear_tarjeta(parent, titulo, valor, color, fila, columna):
     tarjeta = tk.Frame(
-        parent,
-        bg=BLANCO,
-        padx=17,
-        pady=15,
-        highlightthickness=1,
-        highlightbackground=BORDE
+        parent, bg=BLANCO, padx=18, pady=16,
+        highlightthickness=1, highlightbackground="#DCE5F2"
     )
-
-    tarjeta.grid(
-        row=fila,
-        column=columna,
-        sticky="nsew",
-        padx=6,
-        pady=6
-    )
-
+    tarjeta.grid(row=fila, column=columna, sticky="nsew", padx=7, pady=7, ipady=3)
+    tk.Frame(tarjeta, bg=color, width=4).pack(side="left", fill="y", padx=(0, 13))
+    contenido_tarjeta = tk.Frame(tarjeta, bg=BLANCO)
+    contenido_tarjeta.pack(side="left", fill="both", expand=True)
     tk.Label(
-        tarjeta,
-        text=titulo,
-        font=("Segoe UI", 10),
-        fg=GRIS,
-        bg=BLANCO
+        contenido_tarjeta, text=titulo.upper(), font=("Segoe UI", 8, "bold"),
+        fg="#667085", bg=BLANCO
     ).pack(anchor="w")
-
     numero = tk.Label(
-        tarjeta,
-        text=valor,
-        font=("Segoe UI", 21, "bold"),
-        fg=color,
-        bg=BLANCO
+        contenido_tarjeta, text=valor, font=("Segoe UI", 23, "bold"),
+        fg=color, bg=BLANCO
     )
-    numero.pack(anchor="w", pady=(7, 0))
-
+    numero.pack(anchor="w", pady=(8, 0))
     return numero
 
 # Distribución uniforme de las columnas
@@ -1157,7 +1141,7 @@ panel_rentabilidad = tk.Frame(
     padx=22,
     pady=18,
     highlightthickness=1,
-    highlightbackground=BORDE
+    highlightbackground="#DCE5F2"
 )
 panel_rentabilidad.pack(fill="x", pady=(0, 10))
 
