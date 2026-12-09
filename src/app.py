@@ -838,26 +838,28 @@ def abrir_alertas_inteligentes():
                   font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
                   relief="flat", padx=15, pady=8, cursor="hand2").pack(side="right", padx=(0, 8))
 
-    tabla.bind("<<TreeviewSelect>>", lambda _e: ver_detalle())
-    filtro.bind("<<ComboboxSelected>>", lambda _e: actualizar())
     tk.Button(
-        pie, text="Registrar atención", command=registrar_atencion,
+        barra, text="Registrar atención", command=registrar_atencion,
         font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
         activebackground="#1D4ED8", relief="flat", padx=14, pady=9,
         cursor="hand2", bd=0
-    ).pack(side="right", padx=(8, 0))
+    ).pack(side="right", padx=(6, 0))
     tk.Button(
-        pie, text="Ver detalle", command=ver_detalle,
+        barra, text="Ver detalle", command=ver_detalle,
         font=("Segoe UI", 9, "bold"), fg=AZUL, bg="#EAF1FF",
         activebackground="#DCE8FF", relief="flat", padx=14, pady=9,
         cursor="hand2", bd=0
-    ).pack(side="right", padx=(8, 0))
+    ).pack(side="right", padx=(6, 0))
     tk.Button(
-        pie, text="Actualizar alertas", command=actualizar,
+        barra, text="Actualizar alertas", command=actualizar,
         font=("Segoe UI", 9, "bold"), fg=AZUL, bg="#EAF1FF",
         activebackground="#DCE8FF", relief="flat", padx=14, pady=9,
         cursor="hand2", bd=0
-    ).pack(side="right")
+    ).pack(side="right", padx=(6, 0))
+
+    tabla.bind("<<TreeviewSelect>>", lambda _e: ver_detalle())
+    filtro.bind("<<ComboboxSelected>>", lambda _e: actualizar())
+
 
     actualizar()
 
