@@ -164,6 +164,37 @@ def calcular_metricas(productos):
     }
 
 
+def generar_recomendaciones(productos, metricas):
+    """Genera acciones sugeridas basadas en reglas verificables del inventario."""
+    recomendaciones = []
+    for producto in metricas.get("bajo_stock", []):
+        stock = int(producto.get("stock") or 0)
+        minimo = int(producto.get("min_stock") or 0)
+        faltante = max(minimo - stock, 0)
+        if stock <= 0:
+            accion = f"Priorizar reposición. Producto agotado; mínimo configurado: {minimo} unidades."
+            prioridad = "Crítica"
+            motivo = "Agotado"
+        elif faltante > 0:
+            accion = f"Reponer al menos {faltante} unidades para recuperar el mínimo configurado ({minimo})."
+            prioridad = "Alta"
+            motivo = "Stock bajo"
+        else:
+            accion = f"Revisar pronto la reposición: el stock ({stock}) está justo en el mínimo configurado."
+            prioridad = "Alta"
+            motivo = "Stock en el umbral"
+        recomendaciones.append({"prioridad": prioridad, "codigo": str(producto.get("codigo", "")),
+            "producto": str(producto.get("nombre", "")), "motivo": motivo, "accion": accion})
+    for producto in metricas.get("productos_margen_negativo", []):
+        costo = float(producto.get("precio_compra") or 0)
+        venta = float(producto.get("precio_venta") or 0)
+        recomendaciones.append({"prioridad": "Alta", "codigo": str(producto.get("codigo", "")),
+            "producto": str(producto.get("nombre", "")), "motivo": "Venta inferior al costo",
+            "accion": f"Revisar el precio de venta ({venta:,.2f}); está por debajo del costo ({costo:,.2f}). Evaluar un precio que cubra el costo."})
+    orden = {"Crítica": 0, "Alta": 1}
+    recomendaciones.sort(key=lambda r: (orden.get(r["prioridad"], 9), r["motivo"], r["producto"]))
+    return recomendaciones
+
 def generar_pdf(productos, metricas):
     """Genera un informe PDF ejecutivo con gráficos, rentabilidad y alertas persistidas."""
     from reportlab.lib.units import mm
@@ -442,6 +473,30 @@ def generar_pdf(productos, metricas):
     ]))
     elementos.append(nota_ejecutiva)
 
+    # RECOMENDACIONES AUTOMÁTICAS
+    recomendaciones = generar_recomendaciones(productos, metricas)
+    elementos.append(PageBreak())
+    elementos.append(Paragraph("Recomendaciones automáticas", estilos["TCoverTitle"]))
+    elementos.append(Paragraph("Acciones sugeridas a partir del stock, mínimos configurados y precios registrados.", estilos["TSubtitle"]))
+    elementos.append(Spacer(1, 12))
+    if recomendaciones:
+        elementos.append(Paragraph(f"Se identificaron <b>{len(recomendaciones):,}</b> situaciones que requieren revisión. Las reposiciones se calculan para recuperar el mínimo definido en el Excel.", estilos["TBodySmall"]))
+        elementos.append(Spacer(1, 8))
+        datos_recomendaciones = [["PRIORIDAD", "PRODUCTO", "HALLAZGO", "ACCIÓN RECOMENDADA"]]
+        for rec in recomendaciones:
+            datos_recomendaciones.append([rec["prioridad"], celda(escape(rec["codigo"] + " · " + rec["producto"])), celda(escape(rec["motivo"])), celda(escape(rec["accion"]))])
+        tabla_recomendaciones = Table(datos_recomendaciones, repeatRows=1, colWidths=[ancho_util*.12, ancho_util*.22, ancho_util*.18, ancho_util*.48])
+        tabla_recomendaciones.setStyle(tabla_estilo(padding=6))
+        for idx, rec in enumerate(recomendaciones, start=1):
+            color_prioridad = RED if rec["prioridad"] == "Crítica" else AMBER
+            fondo_prioridad = RED_LIGHT if rec["prioridad"] == "Crítica" else AMBER_LIGHT
+            tabla_recomendaciones.setStyle(TableStyle([("TEXTCOLOR", (0, idx), (0, idx), color_prioridad), ("FONTNAME", (0, idx), (0, idx), "Helvetica-Bold"), ("BACKGROUND", (0, idx), (0, idx), fondo_prioridad), ("VALIGN", (0, idx), (-1, idx), "TOP")]))
+        elementos.append(tabla_recomendaciones)
+    else:
+        elementos.append(Paragraph("<b>No se detectaron acciones correctivas prioritarias.</b> El inventario no presenta agotados, stock bajo ni precios inferiores al costo.", estilos["TBodySmall"]))
+    elementos.append(Spacer(1, 12))
+    elementos.append(Paragraph("<b>Nota:</b> recomendaciones orientativas basadas en los datos del archivo. No sustituyen la revisión de demanda, tiempos del proveedor, presupuesto ni políticas de compra.", estilos["TBodySmall"]))
+
     # Los gráficos pasan a la página siguiente para mantener limpio el resumen.
     elementos.append(PageBreak())
 
@@ -539,7 +594,9 @@ def generar_pdf(productos, metricas):
                    ancho_util*.12, ancho_util*.16, ancho_util*.10])
     tabla_negativos.setStyle(tabla_estilo(padding=4))
     tabla_negativos.setStyle(TableStyle([("ALIGN", (3, 1), (-1, -1), "RIGHT"),
-                                         ("TEXTCOLOR", (5, 1), (5, -1), RED)]))
+                                         ("TEXTCOLOR", (3, 1), (5, -1), RED),
+                                         ("BACKGROUND", (0, 1), (-1, -1), RED_LIGHT),
+                                         ("FONTNAME", (5, 1), (5, -1), "Helvetica-Bold")]))
     elementos.append(tabla_negativos)
 
     # ALERTAS DE STOCK
