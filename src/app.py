@@ -6,7 +6,7 @@ from pathlib import Path
 from datetime import datetime
 
 from main import cargar_inventario, cargar_excel, calcular_metricas, generar_pdf
-from alertas import sincronizar_alertas, listar_alertas, obtener_resumen, marcar_atendida
+from alertas import sincronizar_alertas, listar_alertas, obtener_resumen, marcar_atendida, obtener_alerta
 
 
 # ---------------- CONFIGURACIÓN ----------------
@@ -611,7 +611,7 @@ def abrir_alertas_inteligentes():
     """Panel de alertas persistentes basadas en el Excel activo."""
     try:
         productos = cargar_excel(archivo_seleccionado)
-        sincronizar_alertas(productos)
+        resultado_inicial = sincronizar_alertas(productos)
     except Exception as error:
         messagebox.showerror("Alertas inteligentes", str(error))
         return
@@ -694,19 +694,28 @@ def abrir_alertas_inteligentes():
     tabla.tag_configure("atendida", foreground=VERDE, background="#F0FDF4")
     tabla.tag_configure("resuelta", foreground=GRIS, background="#F7F9FC")
 
+    detalle = tk.Label(
+        contenedor, text="Selecciona una alerta para consultar su detalle y las acciones registradas.",
+        font=("Segoe UI", 9), fg=GRIS, bg="#F7F9FC", anchor="w", padx=12, pady=9
+    )
+    detalle.pack(fill="x", pady=(10, 0))
+
     pie = tk.Frame(contenedor, bg=BLANCO)
     pie.pack(fill="x", pady=(13, 0))
     nota = tk.Label(
         pie,
-        text="Las alertas se resuelven automáticamente cuando el Excel deja de cumplir la condición.",
+        text="Las alertas se resuelven al corregir la condición en el Excel y actualizar.",
         font=("Segoe UI", 8), fg=GRIS, bg=BLANCO
     )
     nota.pack(side="left")
 
+    pendientes_resueltas = {"cantidad": int(resultado_inicial.get("resueltas", 0))}
+
     def actualizar():
         try:
             inventario_actual = cargar_excel(archivo_seleccionado)
-            sincronizar_alertas(inventario_actual)
+            resultado = sincronizar_alertas(inventario_actual)
+            pendientes_resueltas["cantidad"] += int(resultado.get("resueltas", 0))
             resumen = obtener_resumen()
             valor_activas.config(text=str(resumen["activas"]))
             valor_criticas.config(text=str(resumen["criticas"]))
@@ -731,22 +740,116 @@ def abrir_alertas_inteligentes():
                             prioridad, alerta["stock"], alerta["stock_minimo"],
                             estado_alerta, fecha), tags=(tag,)
                 )
+            if pendientes_resueltas["cantidad"]:
+                cantidad = pendientes_resueltas["cantidad"]
+                pendientes_resueltas["cantidad"] = 0
+                messagebox.showinfo(
+                    "Alertas resueltas",
+                    f"Se han resuelto {cantidad} alerta(s). La condición ya no aparece en el Excel.",
+                    parent=panel
+                )
         except Exception as error:
             messagebox.showerror("Alertas inteligentes", str(error), parent=panel)
 
-    def atender_seleccionada():
+    def seleccion_actual():
         seleccion = tabla.selection()
         if not seleccion:
-            messagebox.showinfo("Alertas", "Selecciona una alerta activa para marcarla como atendida.", parent=panel)
-            return
-        marcar_atendida(int(seleccion[0]))
-        actualizar()
+            messagebox.showinfo("Alertas", "Selecciona una alerta de la tabla.", parent=panel)
+            return None
+        return obtener_alerta(int(seleccion[0]))
 
+    def ver_detalle():
+        alerta = seleccion_actual()
+        if not alerta:
+            return
+        tipos = {"agotado": "Producto agotado", "stock_bajo": "Stock bajo",
+                 "margen_negativo": "Margen negativo"}
+        observaciones = alerta.get("observaciones") or "Sin acciones registradas."
+        atendida = (alerta.get("atendida_en") or "No registrada").replace("T", " ")
+        resuelta = (alerta.get("resuelta_en") or "Pendiente").replace("T", " ")
+        detalle.config(
+            text=f'{alerta["codigo"]} · {alerta["producto"]} | '
+                 f'{tipos.get(alerta["tipo"], alerta["tipo"])} | '
+                 f'Estado: {alerta["estado"]} | Atención: {atendida} | '
+                 f'Resolución: {resuelta} | Acción: {observaciones}'
+        )
+
+    def registrar_atencion():
+        alerta = seleccion_actual()
+        if not alerta:
+            return
+        if alerta["estado"] != "Activa":
+            messagebox.showinfo(
+                "Registro de atención",
+                "Solo puedes registrar la atención de una alerta que esté Activa.",
+                parent=panel
+            )
+            return
+
+        dialogo = tk.Toplevel(panel)
+        dialogo.title("Registrar acción realizada")
+        dialogo.transient(panel)
+        dialogo.grab_set()
+        dialogo.configure(bg=FONDO)
+        dialogo.geometry("540x330")
+        dialogo.minsize(480, 300)
+
+        tk.Label(dialogo, text="REGISTRO DE ATENCIÓN", font=("Segoe UI", 8, "bold"),
+                 fg=AZUL, bg=FONDO).pack(anchor="w", padx=20, pady=(18, 4))
+        tk.Label(dialogo, text=f'{alerta["codigo"]} · {alerta["producto"]}',
+                 font=("Segoe UI", 15, "bold"), fg=TEXTO, bg=FONDO).pack(anchor="w", padx=20)
+        tk.Label(dialogo, text="Describe qué acción se realizó para atender esta incidencia:",
+                 font=("Segoe UI", 9), fg=GRIS, bg=FONDO).pack(anchor="w", padx=20, pady=(12, 6))
+        campo = tk.Text(dialogo, height=6, wrap="word", font=("Segoe UI", 10),
+                        relief="solid", bd=1, padx=9, pady=8)
+        campo.pack(fill="both", expand=True, padx=20)
+        campo.focus_set()
+
+        def guardar():
+            observacion = campo.get("1.0", "end").strip()
+            if not observacion:
+                messagebox.showwarning(
+                    "Falta la observación",
+                    "Escribe la acción realizada antes de confirmar.",
+                    parent=dialogo
+                )
+                return
+            if marcar_atendida(alerta["id"], observacion):
+                dialogo.destroy()
+                actualizar()
+                messagebox.showinfo(
+                    "Atención registrada",
+                    "La alerta quedó marcada como Atendida y la acción se guardó en SQLite.",
+                    parent=panel
+                )
+            else:
+                messagebox.showwarning(
+                    "No se pudo actualizar",
+                    "La alerta ya no está activa. Actualiza la lista.",
+                    parent=dialogo
+                )
+
+        botones = tk.Frame(dialogo, bg=FONDO)
+        botones.pack(fill="x", padx=20, pady=14)
+        tk.Button(botones, text="Cancelar", command=dialogo.destroy,
+                  font=("Segoe UI", 9), fg=AZUL, bg="#EAF1FF",
+                  relief="flat", padx=15, pady=8, cursor="hand2").pack(side="right")
+        tk.Button(botones, text="Guardar y marcar atendida", command=guardar,
+                  font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
+                  relief="flat", padx=15, pady=8, cursor="hand2").pack(side="right", padx=(0, 8))
+
+    tabla.bind("<<TreeviewSelect>>", lambda _e: ver_detalle())
     filtro.bind("<<ComboboxSelected>>", lambda _e: actualizar())
     tk.Button(
-        pie, text="Marcar como atendida", command=atender_seleccionada,
+        pie, text="Registrar atención", command=registrar_atencion,
         font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
         activebackground="#1D4ED8", relief="flat", padx=14, pady=9,
+        cursor="hand2", bd=0
+    ).pack(side="right", padx=(8, 0))
+    tk.Button(
+        pie, text="Ver detalle", command=ver_detalle,
+        font=("Segoe UI", 9, "bold"), fg=AZUL, bg="#EAF1FF",
+        activebackground="#DCE8FF", relief="flat", padx=14, pady=9,
         cursor="hand2", bd=0
     ).pack(side="right", padx=(8, 0))
     tk.Button(
