@@ -1,0 +1,10 @@
+# Entornos y archivos locales
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Base de datos local de alertas
+data/alertas.db
+data/alertas.db-shm
+data/alertas.db-wal
