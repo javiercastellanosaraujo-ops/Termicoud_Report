@@ -712,14 +712,37 @@ def abrir_alertas_inteligentes():
     )
     nota.pack(side="left")
 
-    pendientes_resueltas = {"cantidad": int(resultado_inicial.get("resueltas", 0))}
+    estado_actualizacion = tk.Label(
+        pie, text="Aún no se ha actualizado manualmente.",
+        font=("Segoe UI", 8), fg=GRIS, bg=BLANCO, anchor="e"
+    )
+    estado_actualizacion.pack(side="right", padx=(12, 0))
 
-    def actualizar():
+    def actualizar(mostrar_feedback=False):
         try:
             inventario_actual = cargar_excel(archivo_seleccionado)
             resultado = sincronizar_alertas(inventario_actual)
-            pendientes_resueltas["cantidad"] += int(resultado.get("resueltas", 0))
             resumen = obtener_resumen()
+            momento = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+            nuevas = int(resultado.get("nuevas", 0))
+            resueltas = int(resultado.get("resueltas", 0))
+            estado_actualizacion.config(
+                text=f"Última actualización: {momento} · +{nuevas} nuevas · {resueltas} resueltas",
+                fg=VERDE if (nuevas or resueltas) else GRIS
+            )
+            if mostrar_feedback:
+                if nuevas or resueltas:
+                    messagebox.showinfo(
+                        "Inventario actualizado",
+                        f"Actualización completada.\\n\\nNuevas alertas: {nuevas}\\nAlertas resueltas: {resueltas}",
+                        parent=panel
+                    )
+                else:
+                    messagebox.showinfo(
+                        "Inventario actualizado",
+                        "El Excel se leyó correctamente. No se detectaron cambios en las alertas.",
+                        parent=panel
+                    )
             valor_activas.config(text=str(resumen["activas"]))
             valor_criticas.config(text=str(resumen["criticas"]))
             valor_atendidas.config(text=str(resumen["atendidas"]))
@@ -744,16 +767,17 @@ def abrir_alertas_inteligentes():
                             prioridad, alerta["stock"], alerta["stock_minimo"],
                             estado_alerta, fecha), tags=(tag,)
                 )
-            if pendientes_resueltas["cantidad"]:
-                cantidad = pendientes_resueltas["cantidad"]
-                pendientes_resueltas["cantidad"] = 0
-                messagebox.showinfo(
-                    "Alertas resueltas",
-                    f"Se han resuelto {cantidad} alerta(s). La condición ya no aparece en el Excel.",
-                    parent=panel
-                )
+            return resultado
         except Exception as error:
+            estado_actualizacion.config(
+                text="No se pudo actualizar. Revisa el archivo Excel.",
+                fg=ROJO
+            )
             messagebox.showerror("Alertas inteligentes", str(error), parent=panel)
+            return None
+
+    def actualizar_manual():
+        actualizar(mostrar_feedback=True)
 
     def seleccion_actual():
         seleccion = tabla.selection()
@@ -921,7 +945,7 @@ def abrir_alertas_inteligentes():
         cursor="hand2", bd=0
     ).pack(side="right", padx=(6, 0))
     tk.Button(
-        barra, text="Actualizar", command=actualizar,
+        barra, text="Actualizar alertas", command=actualizar_manual,
         font=("Segoe UI", 9, "bold"), fg=AZUL, bg="#EAF1FF",
         activebackground="#DCE8FF", relief="flat", padx=14, pady=9,
         cursor="hand2", bd=0
