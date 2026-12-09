@@ -173,6 +173,101 @@ def actualizar_tabla_rentabilidad(metricas):
         )
 
 
+def abrir_rentabilidad_detallada():
+    """Muestra el desglose de rentabilidad calculado desde el Excel actual."""
+    try:
+        productos = cargar_excel(archivo_seleccionado)
+        metricas = calcular_metricas(productos)
+    except Exception as error:
+        messagebox.showerror("Rentabilidad", str(error))
+        return
+
+    detalle = tk.Toplevel(ventana)
+    detalle.title("Rentabilidad detallada | Termicoud AutoReport")
+    detalle.geometry("1180x760")
+    detalle.minsize(950, 620)
+    detalle.configure(bg=FONDO)
+
+    tk.Label(detalle, text="ANÁLISIS FINANCIERO / INVENTARIO",
+             font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w", padx=24, pady=(20, 2))
+    tk.Label(detalle, text="Rentabilidad detallada",
+             font=("Segoe UI", 23, "bold"), fg=TEXTO, bg=FONDO).pack(anchor="w", padx=24)
+    tk.Label(detalle,
+             text="Proyecciones basadas en precios y existencias; no representan ventas realizadas.",
+             font=("Segoe UI", 9), fg=GRIS, bg=FONDO).pack(anchor="w", padx=24, pady=(3, 14))
+
+    resumen = tk.Frame(detalle, bg=FONDO)
+    resumen.pack(fill="x", padx=18, pady=(0, 12))
+    indicadores = [
+        ("Margen global", f'{metricas["margen_ganancia"]:.2f}%', AZUL),
+        ("Productos con pérdida por unidad", str(metricas["cantidad_margen_negativo"]), ROJO),
+        ("Categorías analizadas", str(metricas["cantidad_categorias"]), VERDE),
+        ("Ganancia potencial", "$" + format(metricas["ganancia_potencial"], ",.2f"), VERDE),
+    ]
+    for titulo, valor, color in indicadores:
+        tarjeta = tk.Frame(resumen, bg=BLANCO, padx=14, pady=12,
+                           highlightthickness=1, highlightbackground=BORDE)
+        tarjeta.pack(side="left", fill="both", expand=True, padx=6)
+        tk.Label(tarjeta, text=titulo, font=("Segoe UI", 8), fg=GRIS, bg=BLANCO).pack(anchor="w")
+        tk.Label(tarjeta, text=valor, font=("Segoe UI", 16, "bold"),
+                 fg=color, bg=BLANCO).pack(anchor="w", pady=(5, 0))
+
+    contenedor = tk.Frame(detalle, bg=FONDO)
+    contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+
+    def crear_tabla(titulo, columnas, encabezados, filas, anchos=None, altura=7):
+        panel = tk.Frame(contenedor, bg=BLANCO, padx=12, pady=10,
+                         highlightthickness=1, highlightbackground=BORDE)
+        panel.pack(fill="both", expand=True, pady=6)
+        tk.Label(panel, text=titulo, font=("Segoe UI", 11, "bold"),
+                 fg=TEXTO, bg=BLANCO).pack(anchor="w", pady=(0, 7))
+        tabla = ttk.Treeview(panel, columns=columnas, show="headings", height=altura)
+        for columna, encabezado in zip(columnas, encabezados):
+            tabla.heading(columna, text=encabezado)
+            tabla.column(columna, width=(anchos or {}).get(columna, 120), anchor="center", stretch=True)
+        for fila in filas:
+            tabla.insert("", "end", values=fila)
+        tabla.pack(fill="both", expand=True)
+        return tabla
+
+    filas_categorias = [
+        (c["categoria"], c["productos"], c["unidades"],
+         "$" + format(c["valor_compra"], ",.2f"),
+         "$" + format(c["valor_venta"], ",.2f"),
+         "$" + format(c["ganancia"], ",.2f"), f'{c["margen"]:.2f}%')
+        for c in metricas["categorias_rentabilidad"]
+    ]
+    crear_tabla("Rentabilidad por categoría",
+        ("categoria", "productos", "unidades", "compra", "venta", "ganancia", "margen"),
+        ("Categoría", "Productos", "Unidades", "Valor compra", "Venta potencial", "Ganancia", "Margen"),
+        filas_categorias, {"categoria": 180, "compra": 120, "venta": 130, "ganancia": 120})
+
+    filas_negativas = [
+        (p["codigo"], p["nombre"], p["categoria"],
+         "$" + format(p["precio_compra"], ",.2f"),
+         "$" + format(p["precio_venta"], ",.2f"),
+         "$" + format(p["ganancia_unitaria"], ",.2f"), f'{p["margen"]:.2f}%')
+        for p in metricas["productos_margen_negativo"]
+    ]
+    if not filas_negativas:
+        filas_negativas = [("—", "No se detectaron productos con margen negativo", "—", "—", "—", "—", "—")]
+    crear_tabla("Productos con margen negativo (venta inferior al costo)",
+        ("codigo", "nombre", "categoria", "compra", "venta", "perdida", "margen"),
+        ("Código", "Producto", "Categoría", "Costo unitario", "Venta unit.", "Ganancia / unidad", "Margen"),
+        filas_negativas, {"codigo": 90, "nombre": 180, "categoria": 130})
+
+    filas_productos = [
+        (p["codigo"], p["nombre"], p["stock"],
+         "$" + format(p["ganancia_unitaria"], ",.2f"),
+         f'{p["margen"]:.2f}%', "$" + format(p["ganancia"], ",.2f"))
+        for p in metricas["productos_mas_rentables"]
+    ]
+    crear_tabla("Top 10 por ganancia potencial en existencias",
+        ("codigo", "nombre", "stock", "ganancia_unidad", "margen", "ganancia"),
+        ("Código", "Producto", "Stock", "Ganancia / unidad", "Margen", "Ganancia potencial"),
+        filas_productos, {"codigo": 90, "nombre": 190})
+
+
 def generar_reporte():
     try:
         if not archivo_seleccionado.exists():
@@ -1031,6 +1126,16 @@ tabla_rentabilidad.column("stock", width=110, anchor="center")
 tabla_rentabilidad.column("ganancia", width=160, anchor="e")
 
 tabla_rentabilidad.pack(fill="x")
+
+boton_rentabilidad_detallada = tk.Button(
+    panel_rentabilidad,
+    text="Ver análisis completo de rentabilidad",
+    command=abrir_rentabilidad_detallada,
+    font=("Segoe UI", 9, "bold"),
+    fg=AZUL, bg="#EAF1FF", activebackground="#D8E6FF",
+    relief="flat", padx=15, pady=9, cursor="hand2", bd=0
+)
+boton_rentabilidad_detallada.pack(anchor="e", pady=(10, 0))
 
 
 # ---------------- ESTADO ----------------
