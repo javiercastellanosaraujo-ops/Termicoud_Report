@@ -237,30 +237,23 @@ def abrir_rentabilidad_detallada():
         panel.pack(fill="x", expand=True, pady=6)
         tk.Label(panel, text=titulo, font=("Segoe UI", 11, "bold"),
                  fg=TEXTO, bg=BLANCO).pack(anchor="w", pady=(0, 7))
-        marco_tabla = tk.Frame(panel, bg=BLANCO)
-        marco_tabla.pack(fill="both", expand=True)
-        tabla = ttk.Treeview(marco_tabla, columns=columnas, show="headings", height=altura)
-        barra_y = ttk.Scrollbar(marco_tabla, orient="vertical", command=tabla.yview)
-        barra_x = ttk.Scrollbar(marco_tabla, orient="horizontal", command=tabla.xview)
-        tabla.configure(yscrollcommand=barra_y.set, xscrollcommand=barra_x.set)
+
+        tabla = ttk.Treeview(panel, columns=columnas, show="headings", height=altura)
         for columna, encabezado in zip(columnas, encabezados):
             tabla.heading(columna, text=encabezado)
             tabla.column(columna, width=(anchos or {}).get(columna, 120),
                          minwidth=75, anchor="center", stretch=True)
-        tabla.grid(row=0, column=0, sticky="nsew")
-        barra_y.grid(row=0, column=1, sticky="ns")
-        barra_x.grid(row=1, column=0, sticky="ew")
-        marco_tabla.grid_rowconfigure(0, weight=1)
-        marco_tabla.grid_columnconfigure(0, weight=1)
+        tabla.pack(fill="x", expand=True)
+
         for fila in filas:
             tabla.insert("", "end", values=fila)
+
         if not filas and mensaje_vacio:
             etiqueta_vacia = tk.Label(
-                marco_tabla, text=mensaje_vacio, font=("Segoe UI", 10),
+                panel, text=mensaje_vacio, font=("Segoe UI", 10),
                 fg=GRIS, bg=BLANCO, anchor="center"
             )
-            etiqueta_vacia.place(relx=0.5, rely=0.5, anchor="center")
-            tabla.bind("<Configure>", lambda _e, lbl=etiqueta_vacia: lbl.lift())
+            etiqueta_vacia.pack(fill="x", pady=(12, 4))
         return tabla
 
     categorias = metricas["categorias_rentabilidad"]
