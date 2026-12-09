@@ -705,7 +705,7 @@ def abrir_inventario():
         bd=1,
         width=25
     )
-    busqueda.grid(row=0, column=1, padx=(0, 20), ipady=5)
+    busqueda.grid(row=1, column=1, padx=(0, 20), ipady=5, sticky="ew")
 
     tk.Label(
         filtros,
@@ -729,7 +729,7 @@ def abrir_inventario():
         font=("Segoe UI", 10)
     )
     filtro_categoria.set("Todas")
-    filtro_categoria.grid(row=0, column=3, padx=(0, 20))
+    filtro_categoria.grid(row=1, column=3, padx=(0, 20), sticky="ew")
 
     tk.Label(
         filtros,
@@ -747,7 +747,7 @@ def abrir_inventario():
         font=("Segoe UI", 10)
     )
     filtro_estado.set("Todos")
-    filtro_estado.grid(row=0, column=5)
+    filtro_estado.grid(row=1, column=5, sticky="ew")
 
     # Tabla de productos
     marco_tabla = tk.Frame(ventana_inv, bg=BLANCO, highlightthickness=1, highlightbackground=BORDE)
@@ -786,20 +786,10 @@ def abrir_inventario():
         command=tabla.yview
     )
 
-    scroll_x = ttk.Scrollbar(
-        marco_tabla,
-        orient="horizontal",
-        command=tabla.xview
-    )
-
-    tabla.configure(
-        yscrollcommand=scroll_y.set,
-        xscrollcommand=scroll_x.set
-    )
+    tabla.configure(yscrollcommand=scroll_y.set)
 
     tabla.grid(row=0, column=0, sticky="nsew")
     scroll_y.grid(row=0, column=1, sticky="ns")
-    scroll_x.grid(row=1, column=0, sticky="ew")
 
     marco_tabla.grid_rowconfigure(0, weight=1)
     marco_tabla.grid_columnconfigure(0, weight=1)
