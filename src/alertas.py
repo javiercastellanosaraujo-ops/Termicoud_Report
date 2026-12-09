@@ -58,7 +58,6 @@ def _reglas(producto):
 
 def sincronizar_alertas(productos):
     """Crea alertas nuevas, conserva las atendidas y resuelve condiciones corregidas."""
-    ahora = datetime.now().isoformat(timespec="seconds")
     presentes = set()
     creadas = 0
     resueltas = 0
@@ -149,7 +148,8 @@ def listar_alertas(filtro="Todas"):
             condiciones.append("prioridad='Alta' AND estado IN ('Activa','Atendida')")
         elif filtro == "Duplicadas archivadas":
             condiciones.append("estado='Duplicada'")
-        consulta += " WHERE " + " AND ".join(condiciones)
+        if condiciones:
+            consulta += " WHERE " + " AND ".join(condiciones)
         consulta += """ ORDER BY CASE estado WHEN 'Activa' THEN 0 WHEN 'Atendida' THEN 1
                        WHEN 'Resuelta' THEN 2 ELSE 3 END,
                        CASE prioridad WHEN 'Crítica' THEN 0 WHEN 'Alta' THEN 1 ELSE 2 END,
@@ -165,7 +165,7 @@ def obtener_resumen():
         fila = conexion.execute("""
             SELECT SUM(CASE WHEN estado='Activa' THEN 1 ELSE 0 END) AS activas,
                    SUM(CASE WHEN estado='Atendida' THEN 1 ELSE 0 END) AS atendidas,
-                   SUM(CASE WHEN estado!='Resuelta' AND prioridad='Crítica' THEN 1 ELSE 0 END) AS criticas,
+                   SUM(CASE WHEN estado IN ('Activa','Atendida') AND prioridad='Crítica' THEN 1 ELSE 0 END) AS criticas,
                    SUM(CASE WHEN estado='Resuelta' THEN 1 ELSE 0 END) AS resueltas
             FROM alertas
         """).fetchone()
