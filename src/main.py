@@ -277,20 +277,21 @@ def generar_pdf(productos, metricas):
         leading=14, textColor=MUTED
     ))
     estilos.add(ParagraphStyle(
-        name="TSection", fontName="Helvetica-Bold", fontSize=14,
-        leading=18, textColor=NAVY, spaceBefore=5, spaceAfter=8
+        name="TSection", fontName="Helvetica-Bold", fontSize=13,
+        leading=16, textColor=NAVY, spaceBefore=7, spaceAfter=6,
+        keepWithNext=True
     ))
     estilos.add(ParagraphStyle(
         name="TBodySmall", fontName="Helvetica", fontSize=8,
         leading=11, textColor=INK
     ))
     estilos.add(ParagraphStyle(
-        name="TCell", fontName="Helvetica", fontSize=7.2,
-        leading=9, textColor=INK, wordWrap="CJK"
+        name="TCell", fontName="Helvetica", fontSize=7,
+        leading=8.2, textColor=INK, wordWrap="CJK"
     ))
     estilos.add(ParagraphStyle(
-        name="TCellHeader", fontName="Helvetica-Bold", fontSize=7.2,
-        leading=9, textColor=WHITE, alignment=0
+        name="TCellHeader", fontName="Helvetica-Bold", fontSize=7,
+        leading=8, textColor=WHITE, alignment=0
     ))
     estilos.add(ParagraphStyle(
         name="TKpiLabel", fontName="Helvetica", fontSize=7.5,
@@ -687,15 +688,17 @@ def generar_pdf(productos, metricas):
             f"{stock:,}", f"{minimo:,}", estado
         ])
     tabla_detalle = Table(
-        detalle, repeatRows=1,
-        colWidths=[ancho_util*.12, ancho_util*.23, ancho_util*.16,
+        detalle, repeatRows=1, splitByRow=1,
+        colWidths=[ancho_util*.11, ancho_util*.25, ancho_util*.16,
                    ancho_util*.105, ancho_util*.105, ancho_util*.08,
-                   ancho_util*.08, ancho_util*.12]
+                   ancho_util*.08, ancho_util*.115]
     )
-    tabla_detalle.setStyle(tabla_estilo(padding=3))
+    tabla_detalle.setStyle(tabla_estilo(padding=2))
     tabla_detalle.setStyle(TableStyle([
         ("ALIGN", (3, 1), (-2, -1), "RIGHT"),
-        ("FONTSIZE", (0, 1), (-1, -1), 6.7),
+        ("FONTSIZE", (0, 1), (-1, -1), 6.3),
+        ("LEADING", (0, 1), (-1, -1), 7.2),
+        ("VALIGN", (0, 1), (-1, -1), "MIDDLE"),
     ]))
     # Colorear estados de forma legible sin perder el patrón de filas.
     for idx, row in enumerate(detalle[1:], start=1):
