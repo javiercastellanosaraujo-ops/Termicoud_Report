@@ -19,9 +19,16 @@ def _conexion():
             prioridad TEXT NOT NULL, mensaje TEXT NOT NULL,
             stock INTEGER NOT NULL DEFAULT 0, stock_minimo INTEGER NOT NULL DEFAULT 0,
             estado TEXT NOT NULL DEFAULT 'Activa',
-            creada_en TEXT NOT NULL, actualizada_en TEXT NOT NULL, resuelta_en TEXT
+            creada_en TEXT NOT NULL, actualizada_en TEXT NOT NULL, resuelta_en TEXT,
+            atendida_en TEXT, observaciones TEXT NOT NULL DEFAULT ''
         )
     """)
+    # Migración compatible con bases de datos creadas en versiones anteriores.
+    columnas = {fila["name"] for fila in conexion.execute("PRAGMA table_info(alertas)")}
+    if "atendida_en" not in columnas:
+        conexion.execute("ALTER TABLE alertas ADD COLUMN atendida_en TEXT")
+    if "observaciones" not in columnas:
+        conexion.execute("ALTER TABLE alertas ADD COLUMN observaciones TEXT NOT NULL DEFAULT ''")
     conexion.execute("CREATE INDEX IF NOT EXISTS idx_alertas_estado ON alertas(estado, prioridad, creada_en)")
     conexion.commit()
     return conexion
@@ -54,6 +61,7 @@ def sincronizar_alertas(productos):
     ahora = datetime.now().isoformat(timespec="seconds")
     presentes = set()
     creadas = 0
+    resueltas = 0
     conexion = _conexion()
     try:
         for producto in productos:
@@ -95,8 +103,9 @@ def sincronizar_alertas(productos):
                     "UPDATE alertas SET estado='Resuelta',actualizada_en=?,resuelta_en=? WHERE id=?",
                     (ahora,ahora,fila["id"])
                 )
+                resueltas += 1
         conexion.commit()
-        return {"nuevas": creadas}
+        return {"nuevas": creadas, "resueltas": resueltas}
     finally:
         conexion.close()
 
@@ -142,13 +151,30 @@ def obtener_resumen():
         conexion.close()
 
 
-def marcar_atendida(alerta_id):
+def marcar_atendida(alerta_id, observaciones):
+    """Registra la acción realizada y cambia una alerta activa a atendida."""
+    ahora = datetime.now().isoformat(timespec="seconds")
     conexion = _conexion()
     try:
-        conexion.execute(
-            "UPDATE alertas SET estado='Atendida',actualizada_en=? WHERE id=? AND estado='Activa'",
-            (datetime.now().isoformat(timespec="seconds"),int(alerta_id))
+        cursor = conexion.execute(
+            """UPDATE alertas SET estado='Atendida', observaciones=?,
+               atendida_en=?, actualizada_en=?
+               WHERE id=? AND estado='Activa'""",
+            (str(observaciones).strip(), ahora, ahora, int(alerta_id))
         )
         conexion.commit()
+        return cursor.rowcount > 0
+    finally:
+        conexion.close()
+
+
+def obtener_alerta(alerta_id):
+    """Devuelve el detalle y la trazabilidad de una alerta."""
+    conexion = _conexion()
+    try:
+        fila = conexion.execute(
+            "SELECT * FROM alertas WHERE id=?", (int(alerta_id),)
+        ).fetchone()
+        return dict(fila) if fila else None
     finally:
         conexion.close()
