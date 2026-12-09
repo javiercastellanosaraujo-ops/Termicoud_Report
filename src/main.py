@@ -20,31 +20,84 @@ EXCEL_FILE = BASE_DIR / "data" / "inventario.xlsx"
 REPORTS_DIR = BASE_DIR / "reports"
 
 
-def cargar_inventario():
-    if not EXCEL_FILE.exists():
-        raise FileNotFoundError(
-            f"No se encontró el archivo: {EXCEL_FILE}"
+def normalizar_encabezado(valor):
+    """Convierte encabezados conocidos a los nombres internos de AutoReport."""
+    import unicodedata
+    if valor is None:
+        return ""
+    texto = str(valor).strip().lower()
+    texto = "".join(
+        c for c in unicodedata.normalize("NFKD", texto)
+        if not unicodedata.combining(c)
+    )
+    texto = texto.replace("_", " ").replace("-", " ")
+    texto = " ".join(texto.split())
+
+    equivalencias = {
+        "codigo": "codigo", "sku": "codigo", "id producto": "codigo",
+        "nombre": "nombre", "producto": "nombre", "descripcion": "nombre",
+        "categoria": "categoria", "familia": "categoria",
+        "precio compra": "precio_compra", "costo": "precio_compra",
+        "costo usd": "precio_compra", "costo (usd)": "precio_compra", "precio de compra": "precio_compra",
+        "precio venta": "precio_venta", "precio venta usd": "precio_venta",
+        "precio venta (usd)": "precio_venta", "precio de venta": "precio_venta", "pvp": "precio_venta",
+        "stock": "stock", "existencias": "stock", "cantidad": "stock",
+        "stock minimo": "min_stock", "minimo": "min_stock",
+        "stock min": "min_stock", "min stock": "min_stock",
+    }
+    return equivalencias.get(texto, texto.replace(" ", "_"))
+
+
+def cargar_excel(ruta):
+    """Lee Excel y adapta encabezados habituales al esquema interno."""
+    ruta = Path(ruta)
+    if not ruta.exists():
+        raise FileNotFoundError(f"No se encontró el archivo: {ruta}")
+
+    libro = load_workbook(ruta, data_only=True, read_only=True)
+    requeridos = {"codigo", "nombre", "categoria", "precio_compra",
+                  "precio_venta", "stock", "min_stock"}
+    hoja_valida = None
+    encabezados_normalizados = None
+
+    for hoja in libro.worksheets:
+        primera_fila = next(hoja.iter_rows(min_row=1, max_row=1, values_only=True), ())
+        encabezados = [normalizar_encabezado(v) for v in primera_fila]
+        if requeridos.issubset(set(encabezados)):
+            hoja_valida = hoja
+            encabezados_normalizados = encabezados
+            break
+
+    if hoja_valida is None:
+        libro.close()
+        raise ValueError(
+            "No se encontraron las columnas necesarias. Se requieren: "
+            "Código/SKU, Producto, Categoría, Costo/Precio compra, "
+            "Precio venta, Stock y Stock mínimo."
         )
 
-    libro = load_workbook(EXCEL_FILE, data_only=True)
-    hoja = libro.active
-
-    encabezados = [
-        celda.value for celda in hoja[1]
-    ]
-
     productos = []
-
-    for fila in hoja.iter_rows(min_row=2, values_only=True):
-        registro = dict(zip(encabezados, fila))
-
+    for fila in hoja_valida.iter_rows(min_row=2, values_only=True):
+        registro = dict(zip(encabezados_normalizados, fila))
         if not registro.get("codigo"):
             continue
-
+        # Los campos opcionales se mantienen compatibles con los cálculos y PDF.
+        registro["categoria"] = registro.get("categoria") or "Sin categoría"
+        for campo in ("precio_compra", "precio_venta", "stock", "min_stock"):
+            valor = registro.get(campo)
+            if valor in (None, ""):
+                registro[campo] = 0
+        registro["nombre"] = registro.get("nombre") or str(registro["codigo"])
         productos.append(registro)
 
     libro.close()
+    if not productos:
+        raise ValueError("El Excel tiene encabezados válidos, pero no contiene productos.")
     return productos
+
+
+def cargar_inventario():
+    return cargar_excel(EXCEL_FILE)
 
 
 def calcular_metricas(productos):
@@ -113,222 +166,320 @@ def calcular_metricas(productos):
 
 
 def generar_pdf(productos, metricas):
-    REPORTS_DIR.mkdir(exist_ok=True)
+    """Genera un informe PDF multipágina con identidad visual Termicoud."""
+    from reportlab.lib.units import mm
+    from reportlab.platypus import KeepTogether, HRFlowable
+    from reportlab.pdfbase.pdfmetrics import stringWidth
 
-    fecha = datetime.now().strftime("%Y%m%d_%H%M%S")
-    archivo_pdf = REPORTS_DIR / f"reporte_inventario_{fecha}.pdf"
+    REPORTS_DIR.mkdir(exist_ok=True)
+    ahora = datetime.now()
+    fecha_archivo = ahora.strftime("%Y%m%d_%H%M%S")
+    archivo_pdf = REPORTS_DIR / f"reporte_inventario_{fecha_archivo}.pdf"
+
+    # Paleta Termicoud: navy, azul eléctrico y violeta.
+    NAVY = colors.HexColor("#101B2D")
+    NAVY_2 = colors.HexColor("#172B4D")
+    BLUE = colors.HexColor("#2563EB")
+    BLUE_LIGHT = colors.HexColor("#EFF6FF")
+    PURPLE = colors.HexColor("#7C3AED")
+    GREEN = colors.HexColor("#059669")
+    GREEN_LIGHT = colors.HexColor("#ECFDF5")
+    AMBER = colors.HexColor("#D97706")
+    AMBER_LIGHT = colors.HexColor("#FFFBEB")
+    RED = colors.HexColor("#DC2626")
+    RED_LIGHT = colors.HexColor("#FEF2F2")
+    INK = colors.HexColor("#1E293B")
+    MUTED = colors.HexColor("#64748B")
+    LINE = colors.HexColor("#DCE4EF")
+    PALE = colors.HexColor("#F5F8FC")
+    WHITE = colors.white
+
+    page_size = landscape(A4)
+    left = right = 16 * mm
+    top = 23 * mm
+    bottom = 17 * mm
+    ancho_util = page_size[0] - left - right
+
+    def dibujar_marco(canvas, doc):
+        canvas.saveState()
+        w, h = page_size
+        # Banda superior y línea de marca.
+        canvas.setFillColor(NAVY)
+        canvas.rect(0, h - 8 * mm, w, 8 * mm, fill=1, stroke=0)
+        canvas.setFillColor(BLUE)
+        canvas.rect(0, h - 8 * mm, 48 * mm, 1.4 * mm, fill=1, stroke=0)
+        # Pie discreto.
+        canvas.setStrokeColor(LINE)
+        canvas.setLineWidth(0.6)
+        canvas.line(left, 12 * mm, w - right, 12 * mm)
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(MUTED)
+        canvas.drawString(left, 7.5 * mm, "TERMICOUD AUTOREPORT  |  Tecnología que trabaja por ti")
+        canvas.drawRightString(w - right, 7.5 * mm, f"Página {doc.page}")
+        canvas.restoreState()
 
     documento = SimpleDocTemplate(
-        str(archivo_pdf),
-        pagesize=landscape(A4),
-        rightMargin=30,
-        leftMargin=30,
-        topMargin=35,
-        bottomMargin=30
+        str(archivo_pdf), pagesize=page_size,
+        rightMargin=right, leftMargin=left,
+        topMargin=top, bottomMargin=bottom,
+        title="Reporte de inventario - Termicoud AutoReport",
+        author="Termicoud",
+        subject="Análisis de inventario y rentabilidad"
     )
 
     estilos = getSampleStyleSheet()
+    estilos.add(ParagraphStyle(
+        name="TCoverTitle", fontName="Helvetica-Bold", fontSize=25,
+        leading=29, textColor=NAVY, spaceAfter=5
+    ))
+    estilos.add(ParagraphStyle(
+        name="TSubtitle", fontName="Helvetica", fontSize=10,
+        leading=14, textColor=MUTED
+    ))
+    estilos.add(ParagraphStyle(
+        name="TSection", fontName="Helvetica-Bold", fontSize=14,
+        leading=18, textColor=NAVY, spaceBefore=5, spaceAfter=8
+    ))
+    estilos.add(ParagraphStyle(
+        name="TBodySmall", fontName="Helvetica", fontSize=8,
+        leading=11, textColor=INK
+    ))
+    estilos.add(ParagraphStyle(
+        name="TCell", fontName="Helvetica", fontSize=7.2,
+        leading=9, textColor=INK, wordWrap="CJK"
+    ))
+    estilos.add(ParagraphStyle(
+        name="TCellHeader", fontName="Helvetica-Bold", fontSize=7.2,
+        leading=9, textColor=WHITE, alignment=0
+    ))
+    estilos.add(ParagraphStyle(
+        name="TKpiLabel", fontName="Helvetica", fontSize=7.5,
+        leading=9, textColor=MUTED
+    ))
+    estilos.add(ParagraphStyle(
+        name="TKpiValue", fontName="Helvetica-Bold", fontSize=15,
+        leading=18, textColor=NAVY
+    ))
 
-    titulo = ParagraphStyle(
-        "TituloTermicoud",
-        parent=estilos["Title"],
-        textColor=colors.HexColor("#172554"),
-        alignment=TA_CENTER,
-        fontSize=20,
-        spaceAfter=8
-    )
+    def moneda(valor):
+        return f"${float(valor or 0):,.2f}"
+
+    def tabla_estilo(encabezado=True, tam=7, padding=5):
+        comandos = [
+            ("GRID", (0, 0), (-1, -1), 0.35, LINE),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, PALE]),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ("TOPPADDING", (0, 0), (-1, -1), padding),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
+            ("FONTSIZE", (0, 0), (-1, -1), tam),
+        ]
+        if encabezado:
+            comandos += [
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_2),
+                ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("TOPPADDING", (0, 0), (-1, 0), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
+            ]
+        return TableStyle(comandos)
+
+    def celda(texto, estilo="TCell"):
+        return Paragraph(str(texto), estilos[estilo])
 
     elementos = []
 
-    elementos.append(
-        Paragraph("TERMICLOUD AUTOREPORT", titulo)
-    )
-
-    elementos.append(
-        Paragraph(
-            f"Reporte de inventario | "
-            f"Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
-            estilos["Normal"]
-        )
-    )
-
-    elementos.append(Spacer(1, 20))
-
-    
-    resumen = [
-        ["INDICADOR", "RESULTADO"],
-        ["Productos registrados", str(metricas["total_productos"])],
-        ["Unidades disponibles", f'{metricas["unidades"]:,}'],
-        ["Valor total de compra", f'${metricas["valor_compra"]:,.2f}'],
-        ["Valor potencial de venta", f'${metricas["valor_venta"]:,.2f}'],
-        ["Ganancia potencial", f'${metricas["ganancia_potencial"]:,.2f}'],
-        ["Margen de ganancia", f'{metricas["margen_ganancia"]:.2f}%'],
-        ["Productos con bajo stock", str(len(metricas["bajo_stock"]))]
-    ]
-
-    tabla_resumen = Table(
-        resumen,
-        colWidths=[260, 220]
-    )
-
-    tabla_resumen.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#172554")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#EFF6FF")),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
-        ("PADDING", (0, 0), (-1, -1), 8)
+    # PORTADA / RESUMEN EJECUTIVO
+    marca = Table([[Paragraph(
+        '<font color="#2563EB"><b>●</b></font> '
+        '<font color="#101B2D"><b>TERMICOUD</b></font> '
+        '<font color="#7C3AED"><b>AUTOREPORT</b></font>',
+        ParagraphStyle("TBrand", fontName="Helvetica", fontSize=10, leading=13)
+    ), Paragraph(
+        f'<font color="#64748B">REPORTE GENERADO</font><br/>'
+        f'<b>{ahora.strftime("%d/%m/%Y · %H:%M")}</b>',
+        ParagraphStyle("TDate", fontName="Helvetica", fontSize=8, leading=11,
+                       alignment=2, textColor=INK)
+    )]], colWidths=[ancho_util * .58, ancho_util * .42])
+    marca.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), BLUE_LIGHT),
+        ("BOX", (0, 0), (-1, -1), 0.6, LINE),
+        ("LEFTPADDING", (0, 0), (-1, -1), 12),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+        ("TOPPADDING", (0, 0), (-1, -1), 10),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]))
+    elementos += [marca, Spacer(1, 12)]
+    elementos.append(Paragraph("Reporte de inventario", estilos["TCoverTitle"]))
+    elementos.append(Paragraph(
+        "Resumen ejecutivo de existencias, valoración y oportunidades de rentabilidad.",
+        estilos["TSubtitle"]
+    ))
+    elementos.append(Spacer(1, 14))
 
-    elementos.append(Paragraph("Resumen general", estilos["Heading2"]))
-    elementos.append(tabla_resumen)
-    elementos.append(Spacer(1, 22))
+    kpis = [
+        ("PRODUCTOS", f'{metricas["total_productos"]:,}', BLUE, BLUE_LIGHT),
+        ("UNIDADES EN STOCK", f'{metricas["unidades"]:,}', NAVY, PALE),
+        ("VALOR DE COMPRA", moneda(metricas["valor_compra"]), PURPLE, colors.HexColor("#F5F3FF")),
+        ("VENTA POTENCIAL", moneda(metricas["valor_venta"]), BLUE, BLUE_LIGHT),
+        ("GANANCIA POTENCIAL", moneda(metricas["ganancia_potencial"]), GREEN, GREEN_LIGHT),
+        ("PRODUCTOS EN ALERTA", f'{len(metricas["bajo_stock"]):,}', AMBER, AMBER_LIGHT),
+    ]
+    tarjetas = []
+    for etiqueta, valor, color_valor, fondo in kpis:
+        contenido = [
+            Paragraph(etiqueta, estilos["TKpiLabel"]),
+            Paragraph(f'<font color="{color_valor.hexval()}"><b>{valor}</b></font>', estilos["TKpiValue"])
+        ]
+        tarjeta = Table([[contenido]], colWidths=[(ancho_util - 5 * 8) / 6])
+        tarjeta.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), fondo),
+            ("BOX", (0, 0), (-1, -1), 0.6, LINE),
+            ("LINEBEFORE", (0, 0), (0, -1), 2.2, color_valor),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 9),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+        ]))
+        tarjetas.append(tarjeta)
+    fila1 = Table([tarjetas[:3]], colWidths=[ancho_util / 3] * 3)
+    fila2 = Table([tarjetas[3:]], colWidths=[ancho_util / 3] * 3)
+    for t in (fila1, fila2):
+        t.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ]))
+    elementos += [fila1, Spacer(1, 8), fila2, Spacer(1, 13)]
 
+    margen = float(metricas.get("margen_ganancia", 0) or 0)
+    texto_margen = (
+        f"El margen potencial estimado es <b>{margen:.2f}%</b>. "
+        "Los importes representan una proyección basada en los precios y existencias "
+        "del archivo cargado; no equivalen a ventas realizadas ni a utilidad contable."
+    )
+    nota = Table([[Paragraph(texto_margen, estilos["TBodySmall"])]], colWidths=[ancho_util])
+    nota.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), PALE),
+        ("BOX", (0, 0), (-1, -1), 0.5, LINE),
+        ("LINEBEFORE", (0, 0), (0, -1), 2.5, PURPLE),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    elementos.append(nota)
 
-# ---------------- TOP 10 PRODUCTOS RENTABLES ----------------
-
+    # TOP 10: página independiente para evitar que la tabla quede cortada
     elementos.append(PageBreak())
-
-    elementos.append(
-        Paragraph(
-            "Top 10 productos más rentables",
-            estilos["Heading2"]
-        )
-    )
-
-    elementos.append(
-        Paragraph(
-            "Productos ordenados según su ganancia potencial "
-            "considerando las existencias actuales.",
-            estilos["Normal"]
-        )
-    )
-
-    elementos.append(Spacer(1, 10))
-
-    datos_rentabilidad = [[
-        "Código",
-        "Producto",
-        "Existencias",
-        "Ganancia potencial"
-    ]]
-
-    for p in metricas["productos_mas_rentables"]:
-        datos_rentabilidad.append([
-            str(p["codigo"]),
-            str(p["nombre"]),
-            str(p["stock"]),
-            f'${p["ganancia"]:,.2f}'
+    elementos += [Paragraph("Rentabilidad del inventario", estilos["TCoverTitle"]),
+                  Paragraph("Productos ordenados por su contribución potencial según el stock actual.", estilos["TSubtitle"]),
+                  Spacer(1, 13), Paragraph("Productos con mayor ganancia potencial", estilos["TSection"])]
+    elementos.append(Paragraph(
+        "Clasificación calculada como (precio de venta − precio de compra) × existencias.",
+        estilos["TBodySmall"]
+    ))
+    elementos.append(Spacer(1, 7))
+    rentabilidad = [["CÓDIGO", "PRODUCTO", "EXISTENCIAS", "GANANCIA POTENCIAL"]]
+    for item in metricas["productos_mas_rentables"]:
+        rentabilidad.append([
+            celda(item["codigo"]), celda(item["nombre"]),
+            str(item["stock"]), moneda(item["ganancia"])
         ])
-
-    tabla_rentabilidad = Table(
-        datos_rentabilidad,
-        repeatRows=1,
-        colWidths=[110, 280, 120, 160]
-    )
-
-    tabla_rentabilidad.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#172554")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [
-            colors.white,
-            colors.HexColor("#F1F5F9")
-        ]),
-        ("ALIGN", (2, 1), (2, -1), "CENTER"),
-        ("ALIGN", (3, 1), (3, -1), "RIGHT"),
-        ("PADDING", (0, 0), (-1, -1), 8)
+    if len(rentabilidad) == 1:
+        rentabilidad.append(["—", "No hay datos para mostrar", "—", "—"])
+    tabla_top = Table(rentabilidad, repeatRows=1,
+                      colWidths=[ancho_util*.17, ancho_util*.43, ancho_util*.16, ancho_util*.24])
+    tabla_top.setStyle(tabla_estilo(padding=5))
+    tabla_top.setStyle(TableStyle([
+        ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
+        ("TEXTCOLOR", (3, 1), (3, -1), GREEN),
     ]))
+    elementos.append(tabla_top)
 
-    elementos.append(tabla_rentabilidad)
-    elementos.append(Spacer(1, 22))
-
-
-    elementos.append(
-        Paragraph("Productos que requieren reposición", estilos["Heading2"])
-    )
-
-    datos_bajo_stock = [
-        ["Código", "Producto", "Categoría", "Stock", "Mínimo"]
-    ]
-
-    for p in metricas["bajo_stock"]:
-        datos_bajo_stock.append([
-            str(p["codigo"]),
-            str(p["nombre"]),
-            str(p["categoria"]),
-            str(p["stock"]),
-            str(p["min_stock"])
-        ])
-
-    if len(datos_bajo_stock) == 1:
-        datos_bajo_stock.append([
-            "-", "No hay productos con bajo stock", "-", "-", "-"
-        ])
-
-    tabla_stock = Table(
-        datos_bajo_stock,
-        repeatRows=1,
-        colWidths=[95, 220, 150, 75, 75]
-    )
-
-    tabla_stock.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#172554")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [
-            colors.white, colors.HexColor("#F1F5F9")
-        ]),
-        ("PADDING", (0, 0), (-1, -1), 6)
+    # ALERTAS DE STOCK
+    elementos.append(PageBreak())
+    elementos += [Paragraph("Alertas de inventario", estilos["TCoverTitle"]),
+                  Paragraph("Productos cuyo stock actual es igual o inferior al mínimo configurado.", estilos["TSubtitle"]),
+                  Spacer(1, 13)]
+    alerta_intro = Table([[
+        Paragraph(f'<font color="#D97706"><b>{len(metricas["bajo_stock"]):,} productos requieren atención</b></font>', estilos["TBodySmall"]),
+        Paragraph("Revisa estas existencias y planifica la reposición según tu operación.", estilos["TBodySmall"])
+    ]], colWidths=[ancho_util*.34, ancho_util*.66])
+    alerta_intro.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), AMBER_LIGHT),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#FDE68A")),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]))
+    elementos += [alerta_intro, Spacer(1, 10)]
+    bajo = [["CÓDIGO", "PRODUCTO", "CATEGORÍA", "STOCK ACTUAL", "STOCK MÍNIMO", "DIFERENCIA"]]
+    for item in sorted(metricas["bajo_stock"], key=lambda x: int(x.get("stock") or 0)):
+        stock = int(item.get("stock") or 0)
+        minimo = int(item.get("min_stock") or 0)
+        bajo.append([
+            celda(item["codigo"]), celda(item["nombre"]), celda(item.get("categoria", "—")),
+            str(stock), str(minimo), str(minimo - stock)
+        ])
+    if len(bajo) == 1:
+        bajo.append(["—", "No hay productos con bajo stock", "—", "—", "—", "—"])
+    tabla_bajo = Table(bajo, repeatRows=1,
+                       colWidths=[ancho_util*.14, ancho_util*.32, ancho_util*.20,
+                                  ancho_util*.12, ancho_util*.12, ancho_util*.10])
+    tabla_bajo.setStyle(tabla_estilo(padding=4))
+    tabla_bajo.setStyle(TableStyle([
+        ("ALIGN", (3, 1), (-1, -1), "CENTER"),
+        ("TEXTCOLOR", (5, 1), (5, -1), RED),
+    ]))
+    elementos.append(tabla_bajo)
 
-    elementos.append(tabla_stock)
-    elementos.append(Spacer(1, 22))
-
-    elementos.append(
-        Paragraph("Detalle completo del inventario", estilos["Heading2"])
-    )
-
-    detalle = [[
-        "Código", "Producto", "Categoría",
-        "Compra", "Venta", "Stock", "Mínimo"
-    ]]
-
-    for p in productos:
+    # INVENTARIO COMPLETO
+    elementos.append(PageBreak())
+    elementos += [Paragraph("Detalle completo del inventario", estilos["TCoverTitle"]),
+                  Paragraph(f"{len(productos):,} productos incluidos en el archivo analizado.", estilos["TSubtitle"]),
+                  Spacer(1, 12)]
+    detalle = [["CÓDIGO", "PRODUCTO", "CATEGORÍA", "COMPRA", "VENTA", "STOCK", "MÍNIMO", "ESTADO"]]
+    for item in productos:
+        stock = int(item.get("stock") or 0)
+        minimo = int(item.get("min_stock") or 0)
+        estado = "Agotado" if stock <= 0 else ("Stock bajo" if stock <= minimo else "Disponible")
         detalle.append([
-            str(p["codigo"]),
-            str(p["nombre"]),
-            str(p["categoria"]),
-            f'${float(p["precio_compra"]):.2f}',
-            f'${float(p["precio_venta"]):.2f}',
-            str(p["stock"]),
-            str(p["min_stock"])
+            celda(item["codigo"]), celda(item["nombre"]), celda(item.get("categoria", "—")),
+            moneda(item.get("precio_compra", 0)), moneda(item.get("precio_venta", 0)),
+            f"{stock:,}", f"{minimo:,}", estado
         ])
-
     tabla_detalle = Table(
-        detalle,
-        repeatRows=1,
-        colWidths=[85, 160, 105, 75, 75, 55, 55]
+        detalle, repeatRows=1,
+        colWidths=[ancho_util*.12, ancho_util*.23, ancho_util*.16,
+                   ancho_util*.105, ancho_util*.105, ancho_util*.08,
+                   ancho_util*.08, ancho_util*.12]
     )
-
+    tabla_detalle.setStyle(tabla_estilo(padding=3))
     tabla_detalle.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#172554")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 7),
-        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [
-            colors.white, colors.HexColor("#F1F5F9")
-        ]),
-        ("PADDING", (0, 0), (-1, -1), 5)
+        ("ALIGN", (3, 1), (-2, -1), "RIGHT"),
+        ("FONTSIZE", (0, 1), (-1, -1), 6.7),
     ]))
-
+    # Colorear estados de forma legible sin perder el patrón de filas.
+    for idx, row in enumerate(detalle[1:], start=1):
+        estado = row[-1]
+        if estado == "Agotado":
+            tabla_detalle.setStyle(TableStyle([("TEXTCOLOR", (7, idx), (7, idx), RED),
+                                               ("FONTNAME", (7, idx), (7, idx), "Helvetica-Bold")]))
+        elif estado == "Stock bajo":
+            tabla_detalle.setStyle(TableStyle([("TEXTCOLOR", (7, idx), (7, idx), AMBER),
+                                               ("FONTNAME", (7, idx), (7, idx), "Helvetica-Bold")]))
+        else:
+            tabla_detalle.setStyle(TableStyle([("TEXTCOLOR", (7, idx), (7, idx), GREEN)]))
     elementos.append(tabla_detalle)
 
-    documento.build(elementos)
-
+    documento.build(elementos, onFirstPage=dibujar_marco, onLaterPages=dibujar_marco)
     return archivo_pdf
 
 

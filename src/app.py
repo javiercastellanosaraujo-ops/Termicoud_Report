@@ -5,22 +5,25 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from datetime import datetime
 
-from main import cargar_inventario, calcular_metricas, generar_pdf
+from main import cargar_inventario, cargar_excel, calcular_metricas, generar_pdf
 
 
 # ---------------- CONFIGURACIÓN ----------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-AZUL = "#1769FF"
-AZUL_OSCURO = "#101827"
+AZUL = "#2563EB"
+AZUL_OSCURO = "#0B1220"
 PANEL = "#17243A"
-FONDO = "#F3F6FC"
+FONDO = "#F4F7FC"
 BLANCO = "#FFFFFF"
-TEXTO = "#172033"
-GRIS = "#8491A5"
-ROJO = "#E5484D"
-VERDE = "#16A36A"
+TEXTO = "#101828"
+GRIS = "#667085"
+ROJO = "#DC4C4C"
+VERDE = "#15966A"
+VIOLETA = "#7357E8"
+BORDE = "#E5EAF2"
+FONDO_SUAVE = "#EEF3FB"
 
 archivo_seleccionado = BASE_DIR / "data" / "inventario.xlsx"
 actualizar_historial = None
@@ -30,9 +33,71 @@ actualizar_historial = None
 
 ventana = tk.Tk()
 ventana.title("Termicoud AutoReport")
-ventana.geometry("1100x700")
-ventana.minsize(950, 620)
+ventana.geometry("1240x800")
+ventana.minsize(1050, 680)
 ventana.configure(bg=FONDO)
+
+# Estilos globales: tablas y controles consistentes en toda la aplicación.
+estilo = ttk.Style(ventana)
+try:
+    estilo.theme_use("clam")
+except tk.TclError:
+    pass
+estilo.configure(
+    "Treeview",
+    background=BLANCO,
+    fieldbackground=BLANCO,
+    foreground=TEXTO,
+    rowheight=28,
+    borderwidth=0,
+    font=("Segoe UI", 9)
+)
+estilo.configure(
+    "Treeview.Heading",
+    background="#F1F5FB",
+    foreground="#475467",
+    relief="flat",
+    borderwidth=0,
+    font=("Segoe UI", 9, "bold"),
+    padding=(10, 10)
+)
+estilo.map(
+    "Treeview",
+    background=[("selected", "#DBEAFE")],
+    foreground=[("selected", "#1D4ED8")]
+)
+estilo.configure(
+    "TCombobox",
+    fieldbackground=BLANCO,
+    background=BLANCO,
+    foreground=TEXTO,
+    padding=6,
+    arrowsize=14
+)
+estilo.configure("Vertical.TScrollbar", background="#E8EDF5", troughcolor=FONDO, borderwidth=0, arrowsize=12)
+estilo.configure(
+    "Inventario.Treeview",
+    background=BLANCO,
+    fieldbackground=BLANCO,
+    foreground=TEXTO,
+    rowheight=32,
+    borderwidth=0,
+    font=("Segoe UI", 9)
+)
+estilo.configure(
+    "Inventario.Treeview.Heading",
+    background="#EEF3FB",
+    foreground="#344054",
+    relief="flat",
+    borderwidth=0,
+    font=("Segoe UI", 9, "bold"),
+    padding=(12, 12)
+)
+estilo.map(
+    "Inventario.Treeview",
+    background=[("selected", "#DBEAFE")],
+    foreground=[("selected", "#1D4ED8")]
+)
 
 
 # ---------------- FUNCIONES ----------------
@@ -64,22 +129,7 @@ def cargar_datos():
         if not archivo_seleccionado.exists():
             raise FileNotFoundError("No se encontró el Excel seleccionado.")
 
-        from openpyxl import load_workbook
-
-        libro = load_workbook(archivo_seleccionado, data_only=True)
-        hoja = libro.active
-
-        encabezados = [celda.value for celda in hoja[1]]
-
-        productos = []
-
-        for fila in hoja.iter_rows(min_row=2, values_only=True):
-            registro = dict(zip(encabezados, fila))
-
-            if registro.get("codigo"):
-                productos.append(registro)
-
-        libro.close()
+        productos = cargar_excel(archivo_seleccionado)
 
         metricas = calcular_metricas(productos)
         actualizar_panel(metricas)
@@ -128,21 +178,7 @@ def generar_reporte():
         if not archivo_seleccionado.exists():
             raise FileNotFoundError("Selecciona un archivo Excel válido.")
 
-        from openpyxl import load_workbook
-
-        libro = load_workbook(archivo_seleccionado, data_only=True)
-        hoja = libro.active
-        encabezados = [celda.value for celda in hoja[1]]
-
-        productos = []
-
-        for fila in hoja.iter_rows(min_row=2, values_only=True):
-            registro = dict(zip(encabezados, fila))
-
-            if registro.get("codigo"):
-                productos.append(registro)
-
-        libro.close()
+        productos = cargar_excel(archivo_seleccionado)
 
         if not productos:
             raise ValueError("El Excel no contiene productos.")
@@ -180,31 +216,32 @@ def abrir_reportes():
 def abrir_historial():
     historial = tk.Toplevel(ventana)
     historial.title("Historial de reportes | Termicoud AutoReport")
-    historial.geometry("850x520")
-    historial.configure(bg="#f4f6fb")
+    historial.geometry("940x590")
+    historial.minsize(800, 500)
+    historial.configure(bg=FONDO)
 
     historial.transient(ventana)
 
-    encabezado = tk.Frame(historial, bg="#f4f6fb")
+    encabezado = tk.Frame(historial, bg=FONDO)
     encabezado.pack(fill="x", padx=25, pady=(20, 10))
 
     tk.Label(
         encabezado,
         text="Historial de reportes",
-        font=("Segoe UI", 19, "bold"),
-        bg="#f4f6fb",
-        fg="#172033"
+        font=("Segoe UI", 21, "bold"),
+        bg=FONDO,
+        fg=TEXTO
     ).pack(anchor="w")
 
     tk.Label(
         encabezado,
         text="Consulta y abre los reportes PDF generados.",
         font=("Segoe UI", 10),
-        bg="#f4f6fb",
-        fg="#64748b"
+        bg=FONDO,
+        fg=GRIS
     ).pack(anchor="w", pady=(4, 0))
 
-    contenedor = tk.Frame(historial, bg="white")
+    contenedor = tk.Frame(historial, bg=BLANCO, highlightthickness=1, highlightbackground=BORDE)
     contenedor.pack(fill="both", expand=True, padx=25, pady=15)
 
     columnas = ("archivo", "fecha", "tamano")
@@ -220,7 +257,7 @@ def abrir_historial():
     tabla.heading("fecha", text="Fecha de generación")
     tabla.heading("tamano", text="Tamaño")
 
-    tabla.column("archivo", width=420)
+    tabla.column("archivo", width=500)
     tabla.column("fecha", width=190, anchor="center")
     tabla.column("tamano", width=100, anchor="center")
 
@@ -231,8 +268,8 @@ def abrir_historial():
     )
     tabla.configure(yscrollcommand=scroll.set)
 
-    tabla.pack(side="left", fill="both", expand=True, padx=(10, 0), pady=10)
-    scroll.pack(side="right", fill="y", padx=(0, 10), pady=10)
+    tabla.pack(side="left", fill="both", expand=True, padx=(14, 0), pady=14)
+    scroll.pack(side="right", fill="y", padx=(0, 14), pady=14)
 
     carpeta_reportes = BASE_DIR / "reports"
 
@@ -323,14 +360,14 @@ def abrir_historial():
                 parent=ventana
             )
 
-    botones = tk.Frame(historial, bg="#f4f6fb")
+    botones = tk.Frame(historial, bg=FONDO)
     botones.pack(fill="x", padx=25, pady=(0, 20))
 
     tk.Button(
         botones,
         text="Abrir PDF seleccionado",
         command=abrir_pdf,
-        bg="#2563eb",
+        bg=AZUL,
         fg="white",
         font=("Segoe UI", 10, "bold"),
         relief="flat",
@@ -343,8 +380,8 @@ def abrir_historial():
         botones,
         text="Actualizar historial",
         command=cargar_historial,
-        bg="#e2e8f0",
-        fg="#172033",
+        bg=FONDO_SUAVE,
+        fg=TEXTO,
         font=("Segoe UI", 10),
         relief="flat",
         padx=15,
@@ -360,38 +397,13 @@ def abrir_inventario():
 
     ventana_inv = tk.Toplevel(ventana)
     ventana_inv.title("Termicoud | Inventario")
-    ventana_inv.geometry("1150x720")
-    ventana_inv.minsize(900, 600)
+    ventana_inv.geometry("1240x780")
+    ventana_inv.minsize(1000, 650)
     ventana_inv.configure(bg=FONDO)
 
-    # Cargar Excel
+    # Cargar Excel con normalización de encabezados
     try:
-        if not archivo_seleccionado.exists():
-            raise FileNotFoundError("No se encontró el archivo Excel.")
-
-        libro = load_workbook(archivo_seleccionado, data_only=True)
-        hoja = libro.active
-        encabezados = [celda.value for celda in hoja[1]]
-
-        requeridos = {
-            "codigo", "nombre", "categoria",
-            "precio_compra", "precio_venta",
-            "stock", "min_stock"
-        }
-
-        if not requeridos.issubset(set(encabezados)):
-            raise ValueError("El Excel no contiene todas las columnas necesarias.")
-
-        productos = []
-
-        for fila in hoja.iter_rows(min_row=2, values_only=True):
-            producto = dict(zip(encabezados, fila))
-
-            if producto.get("codigo"):
-                productos.append(producto)
-
-        libro.close()
-
+        productos = cargar_excel(archivo_seleccionado)
     except Exception as error:
         ventana_inv.destroy()
         messagebox.showerror("Error de inventario", str(error))
@@ -414,11 +426,19 @@ def abrir_inventario():
     # Encabezado
     tk.Label(
         ventana_inv,
+        text="GESTIÓN DE PRODUCTOS",
+        font=("Segoe UI", 8, "bold"),
+        fg=AZUL,
+        bg=FONDO
+    ).pack(anchor="w", padx=25, pady=(20, 2))
+
+    tk.Label(
+        ventana_inv,
         text="Inventario de productos",
-        font=("Segoe UI", 23, "bold"),
+        font=("Segoe UI", 25, "bold"),
         fg=TEXTO,
         bg=FONDO
-    ).pack(anchor="w", padx=25, pady=(20, 3))
+    ).pack(anchor="w", padx=25, pady=(0, 3))
 
     tk.Label(
         ventana_inv,
@@ -436,10 +456,10 @@ def abrir_inventario():
         tarjeta = tk.Frame(
             marco_indicadores,
             bg=BLANCO,
-            padx=15,
-            pady=12,
+            padx=17,
+            pady=14,
             highlightthickness=1,
-            highlightbackground="#E4EAF3"
+            highlightbackground=BORDE
         )
         tarjeta.pack(side="left", fill="both", expand=True, padx=(0, 10))
 
@@ -454,7 +474,7 @@ def abrir_inventario():
         valor = tk.Label(
             tarjeta,
             text="0",
-            font=("Segoe UI", 21, "bold"),
+            font=("Segoe UI", 23, "bold"),
             fg=color,
             bg=BLANCO
         )
@@ -485,8 +505,16 @@ def abrir_inventario():
     indicador_agotados.config(text=f"{agotados:,}")
 
     # Panel de filtros
-    filtros = tk.Frame(ventana_inv, bg=BLANCO, padx=15, pady=15)
+    filtros = tk.Frame(ventana_inv, bg=BLANCO, padx=18, pady=13, highlightthickness=1, highlightbackground=BORDE)
     filtros.pack(fill="x", padx=25, pady=(0, 15))
+
+    tk.Label(
+        filtros,
+        text="BUSCAR Y FILTRAR",
+        font=("Segoe UI", 8, "bold"),
+        bg=BLANCO,
+        fg=GRIS
+    ).grid(row=0, column=0, columnspan=7, sticky="w", pady=(0, 10))
 
     tk.Label(
         filtros,
@@ -494,7 +522,7 @@ def abrir_inventario():
         font=("Segoe UI", 10, "bold"),
         bg=BLANCO,
         fg=TEXTO
-    ).grid(row=0, column=0, padx=(0, 8), sticky="w")
+    ).grid(row=1, column=0, padx=(0, 8), sticky="w")
 
     busqueda = tk.Entry(
         filtros,
@@ -511,7 +539,7 @@ def abrir_inventario():
         font=("Segoe UI", 10, "bold"),
         bg=BLANCO,
         fg=TEXTO
-    ).grid(row=0, column=2, padx=(0, 8), sticky="w")
+    ).grid(row=1, column=2, padx=(0, 8), sticky="w")
 
     categorias = sorted({
         str(p["categoria"])
@@ -535,7 +563,7 @@ def abrir_inventario():
         font=("Segoe UI", 10, "bold"),
         bg=BLANCO,
         fg=TEXTO
-    ).grid(row=0, column=4, padx=(0, 8), sticky="w")
+    ).grid(row=1, column=4, padx=(0, 8), sticky="w")
 
     filtro_estado = ttk.Combobox(
         filtros,
@@ -548,7 +576,7 @@ def abrir_inventario():
     filtro_estado.grid(row=0, column=5)
 
     # Tabla de productos
-    marco_tabla = tk.Frame(ventana_inv, bg=BLANCO)
+    marco_tabla = tk.Frame(ventana_inv, bg=BLANCO, highlightthickness=1, highlightbackground=BORDE)
     marco_tabla.pack(fill="both", expand=True, padx=25, pady=(0, 10))
 
     columnas = (
@@ -559,7 +587,8 @@ def abrir_inventario():
     tabla = ttk.Treeview(
         marco_tabla,
         columns=columnas,
-        show="headings"
+        show="headings",
+        style="Inventario.Treeview"
     )
 
     configuracion = {
@@ -575,7 +604,7 @@ def abrir_inventario():
 
     for columna, (titulo, ancho) in configuracion.items():
         tabla.heading(columna, text=titulo)
-        tabla.column(columna, width=ancho, anchor="center")
+        tabla.column(columna, width=ancho, minwidth=70, anchor="center", stretch=True)
 
     scroll_y = ttk.Scrollbar(
         marco_tabla,
@@ -601,15 +630,16 @@ def abrir_inventario():
     marco_tabla.grid_rowconfigure(0, weight=1)
     marco_tabla.grid_columnconfigure(0, weight=1)
 
-    tabla.tag_configure("bajo", foreground="#D97706")
-    tabla.tag_configure("agotado", foreground=ROJO)
-    tabla.tag_configure("disponible", foreground=VERDE)
+    tabla.tag_configure("bajo", foreground="#A16207", background="#FFFAEB")
+    tabla.tag_configure("agotado", foreground=ROJO, background="#FEF3F2")
+    tabla.tag_configure("disponible", foreground=VERDE, background=BLANCO)
+    tabla.tag_configure("disponible_alt", foreground=VERDE, background="#F8FAFD")
 
     # Resultados y filtros
     etiqueta_resultados = tk.Label(
         ventana_inv,
         text="",
-        font=("Segoe UI", 9),
+        font=("Segoe UI", 9, "bold"),
         fg=GRIS,
         bg=FONDO
     )
@@ -660,11 +690,13 @@ def abrir_inventario():
                 estado_producto
             )
 
-            etiqueta = {
-                "Agotado": "agotado",
-                "Stock bajo": "bajo",
-                "Disponible": "disponible"
-            }[estado_producto]
+            if estado_producto == "Agotado":
+                etiqueta = "agotado"
+            elif estado_producto == "Stock bajo":
+                etiqueta = "bajo"
+            else:
+                # Alternar un fondo sutil facilita seguir cada fila.
+                etiqueta = "disponible_alt" if len(tabla.get_children()) % 2 else "disponible"
 
             tabla.insert(
                 "",
@@ -699,23 +731,23 @@ def abrir_inventario():
         pady=7,
         cursor="hand2"
     )
-    btn_limpiar.grid(row=0, column=6, padx=(15, 0))
+    btn_limpiar.grid(row=1, column=6, padx=(15, 0))
 
     mostrar_productos()
 
 
-sidebar = tk.Frame(ventana, bg=AZUL_OSCURO, width=230)
+sidebar = tk.Frame(ventana, bg=AZUL_OSCURO, width=248)
 sidebar.pack(side="left", fill="y")
 sidebar.pack_propagate(False)
 
 logo = tk.Label(
     sidebar,
-    text="☁  TERMICOUD",
+    text="●  TERMICOUD",
     font=("Segoe UI", 18, "bold"),
     fg=BLANCO,
     bg=AZUL_OSCURO
 )
-logo.pack(anchor="w", padx=22, pady=(30, 4))
+logo.pack(anchor="w", padx=22, pady=(34, 5))
 
 subtitulo = tk.Label(
     sidebar,
@@ -724,7 +756,7 @@ subtitulo = tk.Label(
     fg="#7FAEFF",
     bg=AZUL_OSCURO
 )
-subtitulo.pack(anchor="w", padx=25, pady=(0, 35))
+subtitulo.pack(anchor="w", padx=25, pady=(0, 42))
 
 
 def boton_menu(texto, comando):
@@ -732,19 +764,23 @@ def boton_menu(texto, comando):
         sidebar,
         text=texto,
         command=comando,
-        font=("Segoe UI", 11),
-        fg="#D9E5F7",
+        font=("Segoe UI", 10, "bold"),
+        fg="#D5DEEC",
         bg=AZUL_OSCURO,
-        activebackground=PANEL,
+        activebackground="#1B2A43",
         activeforeground=BLANCO,
         relief="flat",
         bd=0,
         anchor="w",
-        padx=25,
-        pady=14,
-        cursor="hand2"
+        padx=22,
+        pady=15,
+        cursor="hand2",
+        highlightthickness=0
     )
-    boton.pack(fill="x", padx=10, pady=3)
+    boton.pack(fill="x", padx=12, pady=4)
+    boton.bind("<Enter>", lambda _e: boton.configure(bg="#17243A", fg=BLANCO))
+    boton.bind("<Leave>", lambda _e: boton.configure(bg=AZUL_OSCURO, fg="#D5DEEC"))
+    return boton
 
 
 boton_menu("▦   Panel general", cargar_datos)
@@ -795,7 +831,7 @@ canvas_contenido.pack(side="left", fill="both", expand=True)
 contenido = tk.Frame(canvas_contenido, bg=FONDO)
 
 ventana_contenido = canvas_contenido.create_window(
-    (35, 30),
+    (38, 30),
     window=contenido,
     anchor="nw"
 )
@@ -808,7 +844,7 @@ def actualizar_scrollregion(event=None):
 def ajustar_ancho_contenido(event):
     canvas_contenido.itemconfigure(
         ventana_contenido,
-        width=max(event.width - 70, 1)
+        width=max(event.width - 76, 1)
     )
 
 contenido.bind(
@@ -820,6 +856,19 @@ canvas_contenido.bind(
     "<Configure>",
     ajustar_ancho_contenido
 )
+
+def _rueda_principal(event):
+    canvas_contenido.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+canvas_contenido.bind_all("<MouseWheel>", _rueda_principal)
+
+tk.Label(
+    contenido,
+    text="VISTA GENERAL  /  INVENTARIO",
+    font=("Segoe UI", 8, "bold"),
+    fg=AZUL,
+    bg=FONDO
+).pack(anchor="w", pady=(0, 5))
 
 encabezado = tk.Label(
     contenido,
@@ -837,13 +886,13 @@ descripcion = tk.Label(
     fg=GRIS,
     bg=FONDO
 )
-descripcion.pack(anchor="w", pady=(5, 25))
+descripcion.pack(anchor="w", pady=(3, 12))
 
 
 # ---------------- ARCHIVO SELECCIONADO ----------------
 
-marco_archivo = tk.Frame(contenido, bg=BLANCO, padx=18, pady=15)
-marco_archivo.pack(fill="x", pady=(0, 25))
+marco_archivo = tk.Frame(contenido, bg=BLANCO, padx=18, pady=14, highlightthickness=1, highlightbackground=BORDE)
+marco_archivo.pack(fill="x", pady=(0, 16))
 
 tk.Label(
     marco_archivo,
@@ -867,16 +916,16 @@ etiqueta_archivo.pack(anchor="w", pady=(5, 0))
 
 
 marco_tarjetas = tk.Frame(contenido, bg=FONDO)
-marco_tarjetas.pack(fill="x", pady=(0, 25))
+marco_tarjetas.pack(fill="x", pady=(0, 16))
 
 def crear_tarjeta(parent, titulo, valor, color, fila, columna):
     tarjeta = tk.Frame(
         parent,
         bg=BLANCO,
-        padx=15,
-        pady=18,
+        padx=17,
+        pady=15,
         highlightthickness=1,
-        highlightbackground="#E4EAF3"
+        highlightbackground=BORDE
     )
 
     tarjeta.grid(
@@ -898,11 +947,11 @@ def crear_tarjeta(parent, titulo, valor, color, fila, columna):
     numero = tk.Label(
         tarjeta,
         text=valor,
-        font=("Segoe UI", 19, "bold"),
+        font=("Segoe UI", 21, "bold"),
         fg=color,
         bg=BLANCO
     )
-    numero.pack(anchor="w", pady=(12, 0))
+    numero.pack(anchor="w", pady=(7, 0))
 
     return numero
 
@@ -941,15 +990,17 @@ tarjeta_ganancia = crear_tarjeta(
 panel_rentabilidad = tk.Frame(
     contenido,
     bg=BLANCO,
-    padx=25,
-    pady=22
+    padx=22,
+    pady=18,
+    highlightthickness=1,
+    highlightbackground=BORDE
 )
-panel_rentabilidad.pack(fill="x", pady=(0, 20))
+panel_rentabilidad.pack(fill="x", pady=(0, 10))
 
 tk.Label(
     panel_rentabilidad,
     text="Top 10 productos más rentables",
-    font=("Segoe UI", 15, "bold"),
+    font=("Segoe UI", 16, "bold"),
     fg=TEXTO,
     bg=BLANCO
 ).pack(anchor="w")
@@ -960,7 +1011,7 @@ tk.Label(
     font=("Segoe UI", 10),
     fg=GRIS,
     bg=BLANCO
-).pack(anchor="w", pady=(6, 15))
+).pack(anchor="w", pady=(4, 9))
 
 tabla_rentabilidad = ttk.Treeview(
     panel_rentabilidad,
@@ -991,7 +1042,46 @@ estado = tk.Label(
     fg=GRIS,
     bg=FONDO
 )
-estado.pack(anchor="w", pady=10)
+estado.pack(anchor="w", pady=4)
+
+
+# ---------------- ACCIONES PRINCIPALES ----------------
+
+marco_acciones = tk.Frame(contenido, bg=FONDO)
+marco_acciones.pack(fill="x", pady=(4, 12))
+
+boton_generar_reporte = tk.Button(
+    marco_acciones,
+    text="▧  Generar reporte PDF",
+    command=generar_reporte,
+    font=("Segoe UI", 11, "bold"),
+    fg=BLANCO,
+    bg=AZUL,
+    activebackground="#0F55D9",
+    activeforeground=BLANCO,
+    relief="flat",
+    padx=22,
+    pady=12,
+    cursor="hand2",
+    bd=0
+)
+boton_generar_reporte.pack(side="left")
+
+boton_abrir_reportes = tk.Button(
+    marco_acciones,
+    text="Abrir carpeta de reportes",
+    command=abrir_reportes,
+    font=("Segoe UI", 10, "bold"),
+    fg=AZUL,
+    bg="#EAF1FF",
+    activebackground="#D8E6FF",
+    relief="flat",
+    padx=18,
+    pady=12,
+    cursor="hand2",
+    bd=0
+)
+boton_abrir_reportes.pack(side="left", padx=(12, 0))
 
 
 # ---------------- INICIO ----------------
