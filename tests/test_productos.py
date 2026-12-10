@@ -78,6 +78,16 @@ class ProductosTests(unittest.TestCase):
         self.assertEqual(len(activos), 1)
         self.assertEqual(activos[0]["codigo"], "B-2")
 
+    def test_reconoce_alias_status_en_excel(self):
+        from main import cargar_excel
+        wb = load_workbook(self.archivo)
+        ws = wb["Inventario"]
+        ws.cell(1, 9).value = "Status"
+        ws.cell(2, 9).value = "Inactive"
+        wb.save(self.archivo)
+        wb.close()
+        self.assertEqual(cargar_excel(self.archivo), [])
+
 
 if __name__ == "__main__":
     unittest.main()
