@@ -81,6 +81,10 @@ def cargar_excel(ruta):
         registro = dict(zip(encabezados_normalizados, fila))
         if not registro.get("codigo"):
             continue
+        # Los productos desactivados permanecen en el Excel como historial,
+        # pero dejan de participar en el inventario operativo.
+        if str(registro.get("estado") or "Activo").strip().casefold() == "inactivo":
+            continue
         # Los campos opcionales se mantienen compatibles con los cálculos y PDF.
         registro["categoria"] = registro.get("categoria") or "Sin categoría"
         for campo in ("precio_compra", "precio_venta", "stock", "min_stock"):
