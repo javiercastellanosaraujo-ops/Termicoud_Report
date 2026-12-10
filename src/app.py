@@ -30,6 +30,130 @@ archivo_seleccionado = BASE_DIR / "data" / "inventario.xlsx"
 actualizar_historial = None
 
 
+
+
+# ---------------- MOVIMIENTOS DE INVENTARIO ----------------
+from movimientos import (
+    aplicar_movimientos, registrar_movimiento, listar_movimientos,
+    obtener_resumen_movimientos
+)
+
+
+def cargar_productos_con_movimientos():
+    """Carga el Excel base y aplica el saldo acumulado de SQLite para ese archivo."""
+    productos = cargar_excel(archivo_seleccionado)
+    return aplicar_movimientos(productos, str(archivo_seleccionado.resolve()))
+
+
+def abrir_movimientos_inventario():
+    """Registra entradas/salidas y consulta el historial persistido en SQLite."""
+    try:
+        productos = cargar_productos_con_movimientos()
+    except Exception as error:
+        messagebox.showerror("Movimientos de inventario", str(error), parent=ventana)
+        return
+
+    dialogo = tk.Toplevel(ventana)
+    dialogo.title("Movimientos de inventario | Termicoud AutoReport")
+    dialogo.geometry("1120x740")
+    dialogo.minsize(920, 620)
+    dialogo.configure(bg=FONDO)
+    encabezado = tk.Frame(dialogo, bg=FONDO)
+    encabezado.pack(fill="x", padx=25, pady=(20, 12))
+    tk.Label(encabezado, text="CONTROL DE EXISTENCIAS / INVENTARIO", font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w")
+    tk.Label(encabezado, text="Movimientos de inventario", font=("Segoe UI", 23, "bold"), fg=TEXTO, bg=FONDO).pack(anchor="w")
+    tk.Label(encabezado, text="Registra entradas y salidas sin alterar el Excel original.", font=("Segoe UI", 10), fg=GRIS, bg=FONDO).pack(anchor="w")
+
+    resumen_frame = tk.Frame(dialogo, bg=FONDO)
+    resumen_frame.pack(fill="x", padx=20, pady=(0, 12))
+    resumen_labels = {}
+    for key, titulo, color in [("entradas", "Unidades ingresadas", VERDE), ("salidas", "Unidades retiradas", ROJO), ("movimientos", "Movimientos registrados", AZUL)]:
+        card = tk.Frame(resumen_frame, bg=BLANCO, padx=16, pady=12, highlightthickness=1, highlightbackground=BORDE)
+        card.pack(side="left", fill="both", expand=True, padx=6)
+        tk.Label(card, text=titulo.upper(), font=("Segoe UI", 8, "bold"), fg=GRIS, bg=BLANCO).pack(anchor="w")
+        label = tk.Label(card, text="0", font=("Segoe UI", 20, "bold"), fg=color, bg=BLANCO)
+        label.pack(anchor="w", pady=(5, 0))
+        resumen_labels[key] = label
+
+    formulario = tk.Frame(dialogo, bg=BLANCO, padx=18, pady=15, highlightthickness=1, highlightbackground=BORDE)
+    formulario.pack(fill="x", padx=26, pady=(0, 12))
+    tk.Label(formulario, text="Registrar movimiento", font=("Segoe UI", 12, "bold"), fg=TEXTO, bg=BLANCO).grid(row=0, column=0, columnspan=5, sticky="w", pady=(0, 12))
+    productos_por_codigo = {str(p.get("codigo")): p for p in productos}
+    opciones = [f'{p.get("codigo")} · {p.get("nombre")}' for p in productos]
+    codigo_por_opcion = {f'{p.get("codigo")} · {p.get("nombre")}': str(p.get("codigo")) for p in productos}
+    tk.Label(formulario, text="Producto", bg=BLANCO, fg=GRIS, font=("Segoe UI", 9, "bold")).grid(row=1, column=0, sticky="w", padx=(0, 8))
+    selector = ttk.Combobox(formulario, values=opciones, state="readonly", width=34)
+    selector.grid(row=2, column=0, sticky="ew", padx=(0, 12))
+    if opciones: selector.current(0)
+    tk.Label(formulario, text="Tipo", bg=BLANCO, fg=GRIS, font=("Segoe UI", 9, "bold")).grid(row=1, column=1, sticky="w", padx=(0, 8))
+    tipo = ttk.Combobox(formulario, values=["Entrada", "Salida"], state="readonly", width=12)
+    tipo.grid(row=2, column=1, sticky="ew", padx=(0, 12)); tipo.set("Entrada")
+    tk.Label(formulario, text="Cantidad", bg=BLANCO, fg=GRIS, font=("Segoe UI", 9, "bold")).grid(row=1, column=2, sticky="w", padx=(0, 8))
+    cantidad = tk.Entry(formulario, font=("Segoe UI", 10), width=12, relief="solid", bd=1)
+    cantidad.grid(row=2, column=2, sticky="ew", padx=(0, 12), ipady=5)
+    tk.Label(formulario, text="Motivo / referencia", bg=BLANCO, fg=GRIS, font=("Segoe UI", 9, "bold")).grid(row=1, column=3, sticky="w", padx=(0, 8))
+    motivo = tk.Entry(formulario, font=("Segoe UI", 10), relief="solid", bd=1)
+    motivo.grid(row=2, column=3, sticky="ew", padx=(0, 12), ipady=5)
+    formulario.grid_columnconfigure(0, weight=3); formulario.grid_columnconfigure(3, weight=3)
+
+    panel_historial = tk.Frame(dialogo, bg=BLANCO, padx=18, pady=14, highlightthickness=1, highlightbackground=BORDE)
+    panel_historial.pack(fill="both", expand=True, padx=26, pady=(0, 18))
+    barra = tk.Frame(panel_historial, bg=BLANCO); barra.pack(fill="x", pady=(0, 10))
+    tk.Label(barra, text="Historial de movimientos", font=("Segoe UI", 12, "bold"), fg=TEXTO, bg=BLANCO).pack(side="left")
+    filtro = ttk.Combobox(barra, values=["Todos", "Entrada", "Salida"], state="readonly", width=12)
+    filtro.set("Todos"); filtro.pack(side="right")
+    tabla_frame = tk.Frame(panel_historial, bg=BLANCO); tabla_frame.pack(fill="both", expand=True)
+    columnas = ("fecha", "codigo", "producto", "tipo", "cantidad", "motivo")
+    tabla = ttk.Treeview(tabla_frame, columns=columnas, show="headings")
+    titulos = {"fecha":"Fecha", "codigo":"Código", "producto":"Producto", "tipo":"Tipo", "cantidad":"Cantidad", "motivo":"Motivo / referencia"}
+    anchos = {"fecha":145, "codigo":100, "producto":180, "tipo":90, "cantidad":85, "motivo":260}
+    for col in columnas:
+        tabla.heading(col, text=titulos[col]); tabla.column(col, width=anchos[col], minwidth=70, anchor="center" if col in ("fecha", "codigo", "tipo", "cantidad") else "w", stretch=True)
+    scroll = ttk.Scrollbar(tabla_frame, orient="vertical", command=tabla.yview); tabla.configure(yscrollcommand=scroll.set)
+    tabla.pack(side="left", fill="both", expand=True); scroll.pack(side="right", fill="y")
+    tabla.tag_configure("entrada", foreground=VERDE, background="#F0FDF4"); tabla.tag_configure("salida", foreground=ROJO, background="#FFF5F5")
+
+    def refrescar():
+        origen = str(archivo_seleccionado.resolve())
+        resumen = obtener_resumen_movimientos(origen)
+        for key, label in resumen_labels.items(): label.config(text=f'{resumen[key]:,}')
+        tabla.delete(*tabla.get_children())
+        for mov in listar_movimientos(origen, filtro.get()):
+            tabla.insert("", "end", values=(mov["fecha"], mov["codigo"], mov["producto"], mov["tipo"], mov["cantidad"], mov["motivo"]), tags=("entrada" if mov["tipo"] == "Entrada" else "salida",))
+
+    def refrescar_datos_completos():
+        nonlocal productos, productos_por_codigo
+        productos = cargar_productos_con_movimientos()
+        productos_por_codigo = {str(p.get("codigo")): p for p in productos}
+        refrescar(); sincronizar_alertas(productos)
+        metricas = calcular_metricas(productos)
+        actualizar_panel(metricas); actualizar_tabla_rentabilidad(metricas)
+
+    def guardar():
+        opcion = selector.get()
+        if opcion not in codigo_por_opcion:
+            messagebox.showwarning("Selecciona un producto", "Elige un producto válido.", parent=dialogo); return
+        try:
+            unidades = int(cantidad.get().strip())
+            if unidades <= 0: raise ValueError
+        except ValueError:
+            messagebox.showwarning("Cantidad inválida", "La cantidad debe ser un entero mayor que cero.", parent=dialogo); return
+        razon = motivo.get().strip()
+        if not razon:
+            messagebox.showwarning("Falta el motivo", "Indica el motivo o referencia del movimiento.", parent=dialogo); return
+        codigo = codigo_por_opcion[opcion]; producto = productos_por_codigo[codigo]
+        try:
+            registrar_movimiento(origen=str(archivo_seleccionado.resolve()), codigo=codigo, producto=str(producto.get("nombre", codigo)), tipo=tipo.get(), cantidad=unidades, motivo=razon, stock_actual=int(float(producto.get("stock") or 0)))
+            cantidad.delete(0, "end"); motivo.delete(0, "end")
+            refrescar_datos_completos()
+            messagebox.showinfo("Movimiento registrado", "El movimiento se guardó en SQLite y el stock efectivo fue actualizado.", parent=dialogo)
+        except Exception as error:
+            messagebox.showerror("No se pudo registrar", str(error), parent=dialogo)
+
+    tk.Button(formulario, text="Registrar movimiento", command=guardar, font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL, activebackground="#1D4ED8", relief="flat", padx=15, pady=9, cursor="hand2", bd=0).grid(row=2, column=4, sticky="e")
+    filtro.bind("<<ComboboxSelected>>", lambda _e: refrescar())
+    refrescar()
+
 # ---------------- VENTANA PRINCIPAL ----------------
 
 ventana = tk.Tk()
@@ -143,7 +267,7 @@ def cargar_datos():
         if not archivo_seleccionado.exists():
             raise FileNotFoundError("No se encontró el Excel seleccionado.")
 
-        productos = cargar_excel(archivo_seleccionado)
+        productos = cargar_productos_con_movimientos()
         # La sincronización no debe impedir la carga del panel si falla SQLite.
         try:
             sincronizar_alertas(productos)
@@ -198,7 +322,7 @@ def actualizar_tabla_rentabilidad(metricas):
 def abrir_rentabilidad_detallada():
     """Muestra el análisis financiero del inventario con tablas y gráfico adaptable."""
     try:
-        productos = cargar_excel(archivo_seleccionado)
+        productos = cargar_productos_con_movimientos()
         metricas = calcular_metricas(productos)
     except Exception as error:
         messagebox.showerror("Rentabilidad", str(error))
@@ -387,7 +511,7 @@ def generar_reporte():
         if not archivo_seleccionado.exists():
             raise FileNotFoundError("Selecciona un archivo Excel válido.")
 
-        productos = cargar_excel(archivo_seleccionado)
+        productos = cargar_productos_con_movimientos()
 
         if not productos:
             raise ValueError("El Excel no contiene productos.")
@@ -612,7 +736,7 @@ def abrir_historial():
 def abrir_alertas_inteligentes():
     """Panel de alertas persistentes basadas en el Excel activo."""
     try:
-        productos = cargar_excel(archivo_seleccionado)
+        productos = cargar_productos_con_movimientos()
         resultado_inicial = sincronizar_alertas(productos)
     except Exception as error:
         messagebox.showerror("Alertas inteligentes", str(error))
@@ -722,7 +846,7 @@ def abrir_alertas_inteligentes():
 
     def actualizar(mostrar_feedback=False):
         try:
-            inventario_actual = cargar_excel(archivo_seleccionado)
+            inventario_actual = cargar_productos_con_movimientos()
             resultado = sincronizar_alertas(inventario_actual)
             resumen = obtener_resumen()
             momento = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -971,7 +1095,7 @@ def abrir_inventario():
 
     # Cargar Excel con normalización de encabezados
     try:
-        productos = cargar_excel(archivo_seleccionado)
+        productos = cargar_productos_con_movimientos()
     except Exception as error:
         ventana_inv.destroy()
         messagebox.showerror("Error de inventario", str(error))
@@ -1353,6 +1477,7 @@ def boton_menu(texto, comando):
 boton_menu("▦   Panel general", cargar_datos)
 boton_menu("▣   Inventario", abrir_inventario)
 boton_menu("⚠   Alertas inteligentes", abrir_alertas_inteligentes)
+boton_menu("⇄   Movimientos", abrir_movimientos_inventario)
 boton_menu("＋   Seleccionar Excel", seleccionar_excel)
 boton_menu("▧   Historial de reportes", abrir_historial)
 activar_menu(botones_navegacion[0])

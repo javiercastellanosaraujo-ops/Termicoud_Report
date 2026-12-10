@@ -8,3 +8,8 @@ __pycache__/
 data/alertas.db
 data/alertas.db-shm
 data/alertas.db-wal
+
+# Base de datos local de movimientos
+data/movimientos.db
+data/movimientos.db-shm
+data/movimientos.db-wal

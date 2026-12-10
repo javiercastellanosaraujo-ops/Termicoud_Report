@@ -41,3 +41,12 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 - Las alertas activas se conservan entre sesiones; pueden marcarse como atendidas.
 - Cuando el inventario deja de cumplir una condición, la alerta pasa automáticamente a resuelta.
 - La base SQLite es local y no se sube al repositorio.
+
+
+## Movimientos de inventario
+- Entradas y salidas registradas en SQLite en `data/movimientos.db`.
+- Cada movimiento conserva producto, código, tipo, cantidad, motivo/referencia y fecha.
+- El Excel original permanece intacto. El stock efectivo se calcula como stock base del Excel + entradas - salidas.
+- El historial se separa por ruta del archivo Excel seleccionado para evitar mezclar movimientos de inventarios distintos.
+- No se permiten salidas superiores al stock efectivo disponible.
+- La base de datos es local y está excluida de Git.
