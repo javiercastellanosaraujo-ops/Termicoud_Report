@@ -65,8 +65,8 @@ class RentabilidadTests(unittest.TestCase):
         self.assertAlmostEqual(producto["margen_neto"], 33)
         self.assertAlmostEqual(producto["utilidad_neta_potencial"], 330)
         self.assertAlmostEqual(a["gastos_adicionales_potenciales"], 30)
-        self.assertAlmostEqual(a["comisiones_potenciales"], 25)
-        self.assertAlmostEqual(a["utilidad_neta_potencial"], 230)
+        self.assertAlmostEqual(a["comisiones_potenciales"], 70)
+        self.assertAlmostEqual(a["utilidad_neta_potencial"], 250)
 
     def test_precio_sugerido_considera_gastos_y_comision(self):
         a = rentabilidad.analizar_rentabilidad(
