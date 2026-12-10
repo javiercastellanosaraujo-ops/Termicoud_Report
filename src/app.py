@@ -1778,7 +1778,7 @@ boton_menu("＋   Gestión de productos", lambda: abrir_gestion_productos(
 ))
 boton_menu("⚠   Alertas inteligentes", abrir_alertas_inteligentes)
 boton_menu("⇄   Movimientos", abrir_movimientos_inventario)
-boton_menu("＄   Ventas y facturación", lambda: abrir_ventas(
+boton_menu("＄   Ventas y notas de entrega", lambda: abrir_ventas(
     ventana, archivo_seleccionado, cargar_productos_con_movimientos, cargar_datos,
     {"azul": AZUL, "fondo": FONDO, "blanco": BLANCO, "texto": TEXTO,
      "gris": GRIS, "verde": VERDE, "rojo": ROJO, "borde": BORDE}
