@@ -174,6 +174,12 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     def moneda(valor):
         return f"{simbolo_moneda()} {float(valor or 0) * factor_moneda():,.2f}"
 
+    def moneda_venta(valor, venta):
+        moneda_guardada = venta.get("moneda", "USD")
+        factor_guardado = 1 if moneda_guardada == "USD" else float(venta.get("tasa_cambio", 1) or 1)
+        simbolo_guardado = "USD" if moneda_guardada == "USD" else "Bs."
+        return f"{simbolo_guardado} {float(valor or 0) * factor_guardado:,.2f}"
+
     def cargar_catalogo():
         nonlocal productos, por_opcion
         productos = [p for p in cargar_productos() if int(float(p.get("stock") or 0)) > 0]
@@ -295,7 +301,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             messagebox.showwarning("Venta vacía", "Agrega productos antes de registrar la nota.", parent=ventana)
             return
         subtotal, rebaja, _ = recalcular()
-        tasa_valor = tasa_actual()
+        tasa_valor = tasa_actual() if not es_divisa() else 1.0
         if tasa_valor <= 0:
             messagebox.showwarning("Tasa inválida", "Indica una tasa de cambio mayor que cero.", parent=ventana)
             return
@@ -330,7 +336,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         try:
             archivo = generar_nota_entrega_pdf(venta, ruta_nota_entrega(venta))
             messagebox.showinfo("Nota de entrega registrada",
-                f"Nota: {venta['numero']}\nTotal: {moneda(venta['total'])}\n\nPDF guardado en:\n{archivo}",
+                f"Nota: {venta['numero']}\nTotal: {moneda_venta(venta['total'], venta)}\n\nPDF guardado en:\n{archivo}",
                 parent=ventana)
         except Exception as error:
             messagebox.showwarning("Nota registrada; PDF pendiente",
@@ -381,7 +387,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             for v in registros:
                 tabla.insert("", "end", iid=str(v["id"]),
                     values=(v["numero"], v["creada_en"], v["cliente"] or "Consumidor final",
-                            v["metodo_pago"], moneda(v["total"]), v["estado"]))
+                            v["metodo_pago"], moneda_venta(v["total"], v), v["estado"]))
 
         def seleccionada():
             ids = tabla.selection()
