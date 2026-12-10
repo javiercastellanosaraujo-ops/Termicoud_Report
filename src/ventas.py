@@ -248,7 +248,7 @@ def generar_nota_entrega_pdf(venta, destino):
     datos = [["Código", "Descripción", "Cant.", "Precio unit.", "Desc. % / importe", "Neto"]]
     for item in venta["items"]:
         rebaja = float(item.get("descuento_importe", 0)) * factor
-        neto = float(item.get("total_linea", item["subtotal"])) * factor
+        neto = float(item.get("total_linea") or item["subtotal"]) * factor
         datos.append([item["codigo"], item["producto"], str(item["cantidad"]),
                       f"{simbolo} {item['precio_unitario'] * factor:,.2f}",
                       f"{item.get('descuento_porcentaje', 0):.1f}% / {simbolo} {rebaja:,.2f}",
