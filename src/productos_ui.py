@@ -51,10 +51,10 @@ def abrir_gestion_productos(parent, ruta, cargar_actual, al_actualizar, colores)
     panel = tk.Frame(ventana, bg=blanco, padx=12, pady=12,
                      highlightthickness=1, highlightbackground=borde)
     panel.pack(fill="both", expand=True, padx=22, pady=(0, 12))
-    columnas = ("codigo", "nombre", "categoria", "compra", "venta", "stock", "minimo", "estado")
+    columnas = ("codigo", "nombre", "categoria", "compra", "venta", "stock", "minimo", "estado_stock", "estado_catalogo")
     tabla = ttk.Treeview(panel, columns=columnas, show="headings", height=14)
-    titulos = ("Código", "Producto", "Categoría", "Costo", "Precio venta", "Stock", "Stock mín.", "Estado")
-    anchos = (105, 205, 135, 95, 105, 75, 85, 85)
+    titulos = ("Código", "Producto", "Categoría", "Costo", "Precio venta", "Stock", "Stock mín.", "Estado stock", "Catálogo")
+    anchos = (95, 190, 125, 85, 95, 65, 75, 105, 90)
     for col, titulo, ancho in zip(columnas, titulos, anchos):
         tabla.heading(col, text=titulo)
         tabla.column(col, width=ancho, minwidth=60, anchor="center" if col not in ("nombre", "categoria") else "w")
@@ -94,11 +94,15 @@ def abrir_gestion_productos(parent, ruta, cargar_actual, al_actualizar, colores)
                     continue
                 codigo = str(p["codigo"])
                 es_inactivo = estado_p == "Inactivo"
+                stock_actual = int(stock.get(codigo, 0) or 0)
+                stock_minimo = int(p["min_stock"])
+                estado_stock = ("Agotado" if stock_actual <= 0 else
+                                "Stock bajo" if stock_actual <= stock_minimo else "Disponible")
                 tabla.insert("", "end", iid=codigo,
                     values=(codigo, p["nombre"], p["categoria"],
                             f'${float(p["precio_compra"]):,.2f}',
                             f'${float(p["precio_venta"]):,.2f}',
-                            stock.get(codigo, "—"), int(p["min_stock"]), estado_p),
+                            stock_actual, stock_minimo, estado_stock, estado_p),
                     tags=("inactivo",) if es_inactivo else ())
                 visibles += 1
             resultados.config(text=f"Mostrando {visibles} productos · {len(productos_cache)} registrados")
