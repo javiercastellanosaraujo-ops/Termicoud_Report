@@ -82,3 +82,12 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 ## QA automatizado
 - Pruebas unitarias ejecutadas en GitHub Actions en cada push o pull request hacia main.
 - Ejecutar localmente: `python -m unittest discover -s tests -v`.
+
+## Análisis de rentabilidad
+- Análisis de inventario actual basado en costo unitario, precio de venta y existencias vigentes; las cifras son potenciales y no equivalen a ventas ni utilidad realizada.
+- Calcula margen bruto (ganancia / precio de venta) y markup (ganancia / costo) como indicadores distintos.
+- Resume valor de compra, venta potencial y ganancia potencial global y por categoría.
+- Identifica productos con pérdida por unidad y productos por debajo del margen objetivo.
+- Escenario de precio sugerido: calcula el precio de venta necesario para alcanzar un margen objetivo configurable en el motor de análisis (30% por defecto). No modifica automáticamente los precios del inventario.
+- Exporta el análisis a Excel (Resumen, Productos y Categorías) y PDF.
+- Incluye validación de importes no negativos y del margen objetivo (0% a menos de 100%).
