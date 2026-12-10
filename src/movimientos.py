@@ -1,9 +1,11 @@
+import sys
 """Registro persistente de movimientos de inventario mediante SQLite."""
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parent.parent)
 DB_PATH = BASE_DIR / "data" / "movimientos.db"
 
 
