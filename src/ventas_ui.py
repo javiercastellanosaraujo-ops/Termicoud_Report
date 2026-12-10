@@ -15,8 +15,8 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
 
     ventana = tk.Toplevel(parent)
     ventana.title("Ventas y facturación | Termicoud AutoReport")
-    ventana.geometry("1240x820")
-    ventana.minsize(1040, 680)
+    ventana.geometry("1180x760")
+    ventana.minsize(980, 620)
     ventana.configure(bg=fondo)
 
     cabecera = tk.Frame(ventana, bg=fondo)
@@ -247,15 +247,17 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         hasta.grid(row=1, column=1, padx=(0, 10))
         tabla = ttk.Treeview(historial,
             columns=("numero", "fecha", "cliente", "pago", "total", "estado"),
-            show="headings", height=15)
+            show="headings", height=8)
         for col, title, width in [("numero", "Factura", 180), ("fecha", "Fecha", 150),
                                   ("cliente", "Cliente", 180), ("pago", "Pago", 110),
                                   ("total", "Total", 110), ("estado", "Estado", 90)]:
             tabla.heading(col, text=title)
             tabla.column(col, width=width, minwidth=65, anchor="center" if col != "cliente" else "w")
-        tabla.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+        # Reservar el pie de acciones antes de expandir la tabla evita que
+        # los botones queden fuera de la ventana en pantallas con poca altura.
         pie_hist = tk.Frame(historial, bg=fondo)
-        pie_hist.pack(fill="x", padx=20, pady=(0, 16))
+        pie_hist.pack(side="bottom", fill="x", padx=20, pady=(8, 16))
+        tabla.pack(fill="both", expand=True, padx=20, pady=(0, 8))
 
         def refrescar_historial():
             try:
