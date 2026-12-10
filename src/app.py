@@ -33,9 +33,10 @@ actualizar_historial = None
 
 
 # ---------------- MOVIMIENTOS DE INVENTARIO ----------------
-from movimientos import (
-    aplicar_movimientos, registrar_movimiento, listar_movimientos,
-    obtener_resumen_movimientos
+from movimientos import aplicar_movimientos, registrar_movimiento, listar_movimientos, obtener_resumen_movimientos
+from reportes_movimientos import (
+    exportar_movimientos_excel, exportar_movimientos_pdf,
+    crear_respaldo_movimientos, validar_fechas
 )
 
 
@@ -46,7 +47,7 @@ def cargar_productos_con_movimientos():
 
 
 def abrir_movimientos_inventario():
-    """Registra entradas/salidas y consulta el historial persistido en SQLite."""
+    """Registra, filtra, exporta y respalda los movimientos de inventario."""
     try:
         productos = cargar_productos_con_movimientos()
     except Exception as error:
@@ -55,103 +56,255 @@ def abrir_movimientos_inventario():
 
     dialogo = tk.Toplevel(ventana)
     dialogo.title("Movimientos de inventario | Termicoud AutoReport")
-    dialogo.geometry("1120x740")
-    dialogo.minsize(920, 620)
+    dialogo.geometry("1240x820")
+    dialogo.minsize(1000, 700)
     dialogo.configure(bg=FONDO)
+
     encabezado = tk.Frame(dialogo, bg=FONDO)
-    encabezado.pack(fill="x", padx=25, pady=(20, 12))
-    tk.Label(encabezado, text="CONTROL DE EXISTENCIAS / INVENTARIO", font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w")
-    tk.Label(encabezado, text="Movimientos de inventario", font=("Segoe UI", 23, "bold"), fg=TEXTO, bg=FONDO).pack(anchor="w")
-    tk.Label(encabezado, text="Registra entradas y salidas sin alterar el Excel original.", font=("Segoe UI", 10), fg=GRIS, bg=FONDO).pack(anchor="w")
+    encabezado.pack(fill="x", padx=24, pady=(16, 9))
+    tk.Label(encabezado, text="CONTROL DE EXISTENCIAS / INVENTARIO",
+             font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w")
+    tk.Label(encabezado, text="Movimientos de inventario",
+             font=("Segoe UI", 22, "bold"), fg=TEXTO, bg=FONDO).pack(anchor="w")
+    tk.Label(encabezado, text="Registro, consulta, exportación y respaldo de operaciones.",
+             font=("Segoe UI", 9), fg=GRIS, bg=FONDO).pack(anchor="w")
 
     resumen_frame = tk.Frame(dialogo, bg=FONDO)
-    resumen_frame.pack(fill="x", padx=20, pady=(0, 12))
+    resumen_frame.pack(fill="x", padx=20, pady=(0, 9))
     resumen_labels = {}
-    for key, titulo, color in [("entradas", "Unidades ingresadas", VERDE), ("salidas", "Unidades retiradas", ROJO), ("movimientos", "Movimientos registrados", AZUL)]:
-        card = tk.Frame(resumen_frame, bg=BLANCO, padx=16, pady=12, highlightthickness=1, highlightbackground=BORDE)
+    for key, titulo, color in [
+        ("entradas", "Unidades ingresadas", VERDE),
+        ("salidas", "Unidades retiradas", ROJO),
+        ("movimientos", "Movimientos registrados", AZUL)
+    ]:
+        card = tk.Frame(resumen_frame, bg=BLANCO, padx=14, pady=9,
+                        highlightthickness=1, highlightbackground=BORDE)
         card.pack(side="left", fill="both", expand=True, padx=6)
-        tk.Label(card, text=titulo.upper(), font=("Segoe UI", 8, "bold"), fg=GRIS, bg=BLANCO).pack(anchor="w")
-        label = tk.Label(card, text="0", font=("Segoe UI", 20, "bold"), fg=color, bg=BLANCO)
-        label.pack(anchor="w", pady=(5, 0))
+        tk.Label(card, text=titulo.upper(), font=("Segoe UI", 8, "bold"),
+                 fg=GRIS, bg=BLANCO).pack(anchor="w")
+        label = tk.Label(card, text="0", font=("Segoe UI", 19, "bold"),
+                         fg=color, bg=BLANCO)
+        label.pack(anchor="w", pady=(3, 0))
         resumen_labels[key] = label
 
-    formulario = tk.Frame(dialogo, bg=BLANCO, padx=18, pady=15, highlightthickness=1, highlightbackground=BORDE)
-    formulario.pack(fill="x", padx=26, pady=(0, 12))
-    tk.Label(formulario, text="Registrar movimiento", font=("Segoe UI", 12, "bold"), fg=TEXTO, bg=BLANCO).grid(row=0, column=0, columnspan=5, sticky="w", pady=(0, 12))
+    formulario = tk.Frame(dialogo, bg=BLANCO, padx=16, pady=11,
+                          highlightthickness=1, highlightbackground=BORDE)
+    formulario.pack(fill="x", padx=25, pady=(0, 9))
+    tk.Label(formulario, text="Registrar movimiento", font=("Segoe UI", 11, "bold"),
+             fg=TEXTO, bg=BLANCO).grid(row=0, column=0, columnspan=5, sticky="w", pady=(0, 8))
     productos_por_codigo = {str(p.get("codigo")): p for p in productos}
     opciones = [f'{p.get("codigo")} · {p.get("nombre")}' for p in productos]
     codigo_por_opcion = {f'{p.get("codigo")} · {p.get("nombre")}': str(p.get("codigo")) for p in productos}
-    tk.Label(formulario, text="Producto", bg=BLANCO, fg=GRIS, font=("Segoe UI", 9, "bold")).grid(row=1, column=0, sticky="w", padx=(0, 8))
-    selector = ttk.Combobox(formulario, values=opciones, state="readonly", width=34)
-    selector.grid(row=2, column=0, sticky="ew", padx=(0, 12))
-    if opciones: selector.current(0)
-    tk.Label(formulario, text="Tipo", bg=BLANCO, fg=GRIS, font=("Segoe UI", 9, "bold")).grid(row=1, column=1, sticky="w", padx=(0, 8))
-    tipo = ttk.Combobox(formulario, values=["Entrada", "Salida"], state="readonly", width=12)
-    tipo.grid(row=2, column=1, sticky="ew", padx=(0, 12)); tipo.set("Entrada")
-    tk.Label(formulario, text="Cantidad", bg=BLANCO, fg=GRIS, font=("Segoe UI", 9, "bold")).grid(row=1, column=2, sticky="w", padx=(0, 8))
-    cantidad = tk.Entry(formulario, font=("Segoe UI", 10), width=12, relief="solid", bd=1)
-    cantidad.grid(row=2, column=2, sticky="ew", padx=(0, 12), ipady=5)
-    tk.Label(formulario, text="Motivo / referencia", bg=BLANCO, fg=GRIS, font=("Segoe UI", 9, "bold")).grid(row=1, column=3, sticky="w", padx=(0, 8))
-    motivo = tk.Entry(formulario, font=("Segoe UI", 10), relief="solid", bd=1)
-    motivo.grid(row=2, column=3, sticky="ew", padx=(0, 12), ipady=5)
-    formulario.grid_columnconfigure(0, weight=3); formulario.grid_columnconfigure(3, weight=3)
 
-    panel_historial = tk.Frame(dialogo, bg=BLANCO, padx=18, pady=14, highlightthickness=1, highlightbackground=BORDE)
-    panel_historial.pack(fill="both", expand=True, padx=26, pady=(0, 18))
-    barra = tk.Frame(panel_historial, bg=BLANCO); barra.pack(fill="x", pady=(0, 10))
-    tk.Label(barra, text="Historial de movimientos", font=("Segoe UI", 12, "bold"), fg=TEXTO, bg=BLANCO).pack(side="left")
-    filtro = ttk.Combobox(barra, values=["Todos", "Entrada", "Salida"], state="readonly", width=12)
-    filtro.set("Todos"); filtro.pack(side="right")
-    tabla_frame = tk.Frame(panel_historial, bg=BLANCO); tabla_frame.pack(fill="both", expand=True)
+    tk.Label(formulario, text="Producto", bg=BLANCO, fg=GRIS).grid(row=1, column=0, sticky="w")
+    selector = ttk.Combobox(formulario, values=opciones, state="readonly", width=31)
+    selector.grid(row=2, column=0, sticky="ew", padx=(0, 9))
+    if opciones:
+        selector.current(0)
+    tk.Label(formulario, text="Tipo", bg=BLANCO, fg=GRIS).grid(row=1, column=1, sticky="w")
+    tipo = ttk.Combobox(formulario, values=["Entrada", "Salida"], state="readonly", width=10)
+    tipo.grid(row=2, column=1, sticky="ew", padx=(0, 9))
+    tipo.set("Entrada")
+    tk.Label(formulario, text="Cantidad", bg=BLANCO, fg=GRIS).grid(row=1, column=2, sticky="w")
+    cantidad = tk.Entry(formulario, font=("Segoe UI", 10), width=10, relief="solid", bd=1)
+    cantidad.grid(row=2, column=2, sticky="ew", padx=(0, 9), ipady=5)
+    tk.Label(formulario, text="Motivo / referencia", bg=BLANCO, fg=GRIS).grid(row=1, column=3, sticky="w")
+    motivo = tk.Entry(formulario, font=("Segoe UI", 10), relief="solid", bd=1)
+    motivo.grid(row=2, column=3, sticky="ew", padx=(0, 9), ipady=5)
+    formulario.grid_columnconfigure(0, weight=3)
+    formulario.grid_columnconfigure(3, weight=3)
+
+    panel = tk.Frame(dialogo, bg=BLANCO, padx=15, pady=11,
+                     highlightthickness=1, highlightbackground=BORDE)
+    panel.pack(fill="both", expand=True, padx=25, pady=(0, 15))
+    tk.Label(panel, text="Historial de movimientos", font=("Segoe UI", 11, "bold"),
+             fg=TEXTO, bg=BLANCO).pack(anchor="w", pady=(0, 7))
+
+    filtros = tk.Frame(panel, bg=BLANCO)
+    filtros.pack(fill="x", pady=(0, 9))
+    tk.Label(filtros, text="Desde (AAAA-MM-DD)", bg=BLANCO, fg=GRIS).grid(row=0, column=0, sticky="w")
+    fecha_desde = tk.Entry(filtros, width=14, relief="solid", bd=1)
+    fecha_desde.grid(row=1, column=0, padx=(0, 8), ipady=4)
+    tk.Label(filtros, text="Hasta (AAAA-MM-DD)", bg=BLANCO, fg=GRIS).grid(row=0, column=1, sticky="w")
+    fecha_hasta = tk.Entry(filtros, width=14, relief="solid", bd=1)
+    fecha_hasta.grid(row=1, column=1, padx=(0, 8), ipady=4)
+    tk.Label(filtros, text="Producto", bg=BLANCO, fg=GRIS).grid(row=0, column=2, sticky="w")
+    filtro_producto = ttk.Combobox(filtros, values=["Todos"] + opciones, state="readonly", width=27)
+    filtro_producto.set("Todos")
+    filtro_producto.grid(row=1, column=2, padx=(0, 8))
+    tk.Label(filtros, text="Tipo", bg=BLANCO, fg=GRIS).grid(row=0, column=3, sticky="w")
+    filtro_tipo = ttk.Combobox(filtros, values=["Todos", "Entrada", "Salida"], state="readonly", width=10)
+    filtro_tipo.set("Todos")
+    filtro_tipo.grid(row=1, column=3, padx=(0, 8))
+
+    tabla_frame = tk.Frame(panel, bg=BLANCO)
+    tabla_frame.pack(fill="both", expand=True)
     columnas = ("fecha", "codigo", "producto", "tipo", "cantidad", "motivo")
     tabla = ttk.Treeview(tabla_frame, columns=columnas, show="headings")
-    titulos = {"fecha":"Fecha", "codigo":"Código", "producto":"Producto", "tipo":"Tipo", "cantidad":"Cantidad", "motivo":"Motivo / referencia"}
-    anchos = {"fecha":145, "codigo":100, "producto":180, "tipo":90, "cantidad":85, "motivo":260}
+    titulos = {"fecha": "Fecha", "codigo": "Código", "producto": "Producto",
+               "tipo": "Tipo", "cantidad": "Cantidad", "motivo": "Motivo / referencia"}
+    anchos = {"fecha": 145, "codigo": 100, "producto": 170, "tipo": 85, "cantidad": 80, "motivo": 240}
     for col in columnas:
-        tabla.heading(col, text=titulos[col]); tabla.column(col, width=anchos[col], minwidth=70, anchor="center" if col in ("fecha", "codigo", "tipo", "cantidad") else "w", stretch=True)
-    scroll = ttk.Scrollbar(tabla_frame, orient="vertical", command=tabla.yview); tabla.configure(yscrollcommand=scroll.set)
-    tabla.pack(side="left", fill="both", expand=True); scroll.pack(side="right", fill="y")
-    tabla.tag_configure("entrada", foreground=VERDE, background="#F0FDF4"); tabla.tag_configure("salida", foreground=ROJO, background="#FFF5F5")
+        tabla.heading(col, text=titulos[col])
+        tabla.column(col, width=anchos[col], minwidth=65,
+                     anchor="center" if col in ("fecha", "codigo", "tipo", "cantidad") else "w",
+                     stretch=True)
+    scroll = ttk.Scrollbar(tabla_frame, orient="vertical", command=tabla.yview)
+    tabla.configure(yscrollcommand=scroll.set)
+    tabla.pack(side="left", fill="both", expand=True)
+    scroll.pack(side="right", fill="y")
+    tabla.tag_configure("entrada", foreground=VERDE, background="#F0FDF4")
+    tabla.tag_configure("salida", foreground=ROJO, background="#FFF5F5")
+
+    def obtener_registros_filtrados():
+        desde, hasta = fecha_desde.get().strip(), fecha_hasta.get().strip()
+        validar_fechas(desde or None, hasta or None)
+        opcion = filtro_producto.get()
+        codigo = codigo_por_opcion.get(opcion) if opcion != "Todos" else None
+        return listar_movimientos(
+            str(archivo_seleccionado.resolve()), filtro_tipo.get(), 100000,
+            codigo=codigo, fecha_desde=desde or None, fecha_hasta=hasta or None
+        )
 
     def refrescar():
-        origen = str(archivo_seleccionado.resolve())
-        resumen = obtener_resumen_movimientos(origen)
-        for key, label in resumen_labels.items(): label.config(text=f'{resumen[key]:,}')
+        resumen = obtener_resumen_movimientos(str(archivo_seleccionado.resolve()))
+        for key, label in resumen_labels.items():
+            label.config(text=f'{resumen[key]:,}')
+        try:
+            registros = obtener_registros_filtrados()
+        except ValueError as error:
+            messagebox.showwarning("Filtros de fecha", str(error), parent=dialogo)
+            return
         tabla.delete(*tabla.get_children())
-        for mov in listar_movimientos(origen, filtro.get()):
-            tabla.insert("", "end", values=(mov["fecha"], mov["codigo"], mov["producto"], mov["tipo"], mov["cantidad"], mov["motivo"]), tags=("entrada" if mov["tipo"] == "Entrada" else "salida",))
+        for mov in registros:
+            tabla.insert("", "end",
+                         values=(mov["fecha"], mov["codigo"], mov["producto"],
+                                 mov["tipo"], mov["cantidad"], mov["motivo"]),
+                         tags=("entrada" if mov["tipo"] == "Entrada" else "salida",))
 
     def refrescar_datos_completos():
         nonlocal productos, productos_por_codigo
         productos = cargar_productos_con_movimientos()
         productos_por_codigo = {str(p.get("codigo")): p for p in productos}
-        refrescar(); sincronizar_alertas(productos)
+        refrescar()
+        sincronizar_alertas(productos)
         metricas = calcular_metricas(productos)
-        actualizar_panel(metricas); actualizar_tabla_rentabilidad(metricas)
+        actualizar_panel(metricas)
+        actualizar_tabla_rentabilidad(metricas)
 
     def guardar():
         opcion = selector.get()
         if opcion not in codigo_por_opcion:
-            messagebox.showwarning("Selecciona un producto", "Elige un producto válido.", parent=dialogo); return
+            messagebox.showwarning("Selecciona un producto", "Elige un producto válido.", parent=dialogo)
+            return
         try:
             unidades = int(cantidad.get().strip())
-            if unidades <= 0: raise ValueError
+            if unidades <= 0:
+                raise ValueError
         except ValueError:
-            messagebox.showwarning("Cantidad inválida", "La cantidad debe ser un entero mayor que cero.", parent=dialogo); return
+            messagebox.showwarning("Cantidad inválida", "La cantidad debe ser un entero mayor que cero.", parent=dialogo)
+            return
         razon = motivo.get().strip()
         if not razon:
-            messagebox.showwarning("Falta el motivo", "Indica el motivo o referencia del movimiento.", parent=dialogo); return
-        codigo = codigo_por_opcion[opcion]; producto = productos_por_codigo[codigo]
+            messagebox.showwarning("Falta el motivo", "Indica el motivo o referencia.", parent=dialogo)
+            return
+        codigo = codigo_por_opcion[opcion]
+        producto = productos_por_codigo[codigo]
         try:
-            registrar_movimiento(origen=str(archivo_seleccionado.resolve()), codigo=codigo, producto=str(producto.get("nombre", codigo)), tipo=tipo.get(), cantidad=unidades, motivo=razon, stock_actual=int(float(producto.get("stock") or 0)))
-            cantidad.delete(0, "end"); motivo.delete(0, "end")
+            registrar_movimiento(
+                str(archivo_seleccionado.resolve()), codigo,
+                str(producto.get("nombre", codigo)), tipo.get(), unidades,
+                razon, int(float(producto.get("stock") or 0))
+            )
+            cantidad.delete(0, "end")
+            motivo.delete(0, "end")
             refrescar_datos_completos()
-            messagebox.showinfo("Movimiento registrado", "El movimiento se guardó en SQLite y el stock efectivo fue actualizado.", parent=dialogo)
+            messagebox.showinfo("Movimiento registrado", "El movimiento se guardó y el stock efectivo fue actualizado.", parent=dialogo)
         except Exception as error:
             messagebox.showerror("No se pudo registrar", str(error), parent=dialogo)
 
-    tk.Button(formulario, text="Registrar movimiento", command=guardar, font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL, activebackground="#1D4ED8", relief="flat", padx=15, pady=9, cursor="hand2", bd=0).grid(row=2, column=4, sticky="e")
-    filtro.bind("<<ComboboxSelected>>", lambda _e: refrescar())
+    def aplicar_filtros():
+        try:
+            refrescar()
+        except Exception as error:
+            messagebox.showerror("No se pudieron aplicar los filtros", str(error), parent=dialogo)
+
+    def limpiar_filtros():
+        fecha_desde.delete(0, "end")
+        fecha_hasta.delete(0, "end")
+        filtro_producto.set("Todos")
+        filtro_tipo.set("Todos")
+        refrescar()
+
+    def exportar_excel():
+        try:
+            registros = obtener_registros_filtrados()
+            if not registros:
+                messagebox.showinfo("Exportar", "No hay movimientos que coincidan con los filtros.", parent=dialogo)
+                return
+            destino = filedialog.asksaveasfilename(
+                parent=dialogo, title="Exportar movimientos a Excel",
+                defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")],
+                initialfile=f"movimientos_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
+            )
+            if destino:
+                exportar_movimientos_excel(registros, destino)
+                messagebox.showinfo("Excel generado", f"Archivo guardado en:\n{destino}", parent=dialogo)
+        except Exception as error:
+            messagebox.showerror("Error al exportar Excel", str(error), parent=dialogo)
+
+    def exportar_pdf():
+        try:
+            registros = obtener_registros_filtrados()
+            if not registros:
+                messagebox.showinfo("Generar PDF", "No hay movimientos que coincidan con los filtros.", parent=dialogo)
+                return
+            destino = filedialog.asksaveasfilename(
+                parent=dialogo, title="Generar reporte PDF",
+                defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+                initialfile=f"reporte_movimientos_{datetime.now():%Y%m%d_%H%M%S}.pdf"
+            )
+            if destino:
+                exportar_movimientos_pdf(registros, destino)
+                messagebox.showinfo("PDF generado", f"Reporte guardado en:\n{destino}", parent=dialogo)
+        except Exception as error:
+            messagebox.showerror("Error al generar PDF", str(error), parent=dialogo)
+
+    def crear_respaldo():
+        destino = filedialog.asksaveasfilename(
+            parent=dialogo, title="Guardar copia de seguridad",
+            defaultextension=".db", filetypes=[("Base SQLite", "*.db")],
+            initialfile=f"respaldo_movimientos_{datetime.now():%Y%m%d_%H%M%S}.db"
+        )
+        if not destino:
+            return
+        try:
+            crear_respaldo_movimientos(destino)
+            messagebox.showinfo("Respaldo creado", f"Copia guardada en:\n{destino}", parent=dialogo)
+        except Exception as error:
+            messagebox.showerror("Error en respaldo", str(error), parent=dialogo)
+
+    tk.Button(formulario, text="Registrar movimiento", command=guardar,
+              font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
+              relief="flat", padx=12, pady=8).grid(row=2, column=4, sticky="e")
+    tk.Button(filtros, text="Aplicar", command=aplicar_filtros,
+              font=("Segoe UI", 8, "bold"), fg=BLANCO, bg=AZUL,
+              relief="flat", padx=10, pady=6).grid(row=1, column=4, padx=(0, 5))
+    tk.Button(filtros, text="Limpiar", command=limpiar_filtros,
+              font=("Segoe UI", 8, "bold"), fg=AZUL, bg="#EAF1FF",
+              relief="flat", padx=10, pady=6).grid(row=1, column=5, padx=(0, 5))
+
+    acciones = tk.Frame(panel, bg=BLANCO)
+    acciones.pack(fill="x", pady=(8, 0))
+    tk.Button(acciones, text="Exportar a Excel", command=exportar_excel,
+              font=("Segoe UI", 8, "bold"), fg=BLANCO, bg=VERDE,
+              relief="flat", padx=12, pady=7).pack(side="left", padx=(0, 7))
+    tk.Button(acciones, text="Generar PDF", command=exportar_pdf,
+              font=("Segoe UI", 8, "bold"), fg=BLANCO, bg=AZUL,
+              relief="flat", padx=12, pady=7).pack(side="left", padx=(0, 7))
+    tk.Button(acciones, text="Crear copia de seguridad", command=crear_respaldo,
+              font=("Segoe UI", 8, "bold"), fg=VIOLETA, bg="#F0EDFF",
+              relief="flat", padx=12, pady=7).pack(side="right")
     refrescar()
 
 # ---------------- VENTANA PRINCIPAL ----------------

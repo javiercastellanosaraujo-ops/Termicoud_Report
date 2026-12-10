@@ -50,3 +50,10 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 - El historial se separa por ruta del archivo Excel seleccionado para evitar mezclar movimientos de inventarios distintos.
 - No se permiten salidas superiores al stock efectivo disponible.
 - La base de datos es local y está excluida de Git.
+
+### Herramientas del historial de movimientos
+- Filtros por rango de fechas (formato AAAA-MM-DD), producto y tipo de movimiento.
+- Exportación del resultado filtrado a Excel con hojas de resumen y detalle.
+- Generación de un PDF horizontal con indicadores y tabla de movimientos.
+- Copia de seguridad de SQLite mediante la API de respaldo de SQLite, sin copiar archivos WAL manualmente.
+- Las exportaciones respetan los filtros activos; las tarjetas de resumen muestran el acumulado completo del inventario seleccionado.
