@@ -98,7 +98,8 @@ class ProductosTests(unittest.TestCase):
         self.assertEqual(ws.cell(1, 10).value, "Estado catálogo")
         self.assertEqual(ws.cell(2, 10).value, "Inactivo")
         wb.close()
-        self.assertEqual(cargar_excel(self.archivo), [])
+        with self.assertRaisesRegex(ValueError, "no contiene productos"):
+            cargar_excel(self.archivo)
 
     def test_reconoce_alias_status_en_excel(self):
         from main import cargar_excel
