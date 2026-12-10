@@ -55,6 +55,37 @@ class RentabilidadTests(unittest.TestCase):
             with self.subTest(valor=valor), self.assertRaises(ValueError):
                 rentabilidad.analizar_rentabilidad(self.productos, margen_objetivo=valor)
 
+    def test_calcula_utilidad_neta_con_gastos_y_comision(self):
+        a = rentabilidad.analizar_rentabilidad(
+            self.productos, margen_objetivo=25,
+            gasto_adicional_unitario=2, comision_venta_pct=5)
+        producto = next(p for p in a["productos"] if p["codigo"] == "A")
+        # Ganancia comercial: 40; gasto extra: 2; comisión: 5.
+        self.assertAlmostEqual(producto["utilidad_neta_unitaria"], 33)
+        self.assertAlmostEqual(producto["margen_neto"], 33)
+        self.assertAlmostEqual(producto["utilidad_neta_potencial"], 330)
+        self.assertAlmostEqual(a["gastos_adicionales_potenciales"], 30)
+        self.assertAlmostEqual(a["comisiones_potenciales"], 25)
+        self.assertAlmostEqual(a["utilidad_neta_potencial"], 230)
+
+    def test_precio_sugerido_considera_gastos_y_comision(self):
+        a = rentabilidad.analizar_rentabilidad(
+            self.productos, margen_objetivo=25,
+            gasto_adicional_unitario=2, comision_venta_pct=5)
+        producto = next(p for p in a["productos"] if p["codigo"] == "A")
+        self.assertAlmostEqual(producto["precio_sugerido"], 62 / 0.70)
+
+    def test_detecta_productos_sin_stock(self):
+        a = rentabilidad.analizar_rentabilidad(self.productos)
+        self.assertEqual([p["codigo"] for p in a["productos_sin_stock"]], ["C"])
+        producto = next(p for p in a["productos"] if p["codigo"] == "C")
+        self.assertEqual(producto["estado_stock"], "Sin stock")
+
+    def test_valida_comision_y_margen_combinados(self):
+        with self.assertRaisesRegex(ValueError, "comisión debe ser menor"):
+            rentabilidad.analizar_rentabilidad(
+                self.productos, margen_objetivo=95, comision_venta_pct=5)
+
     def test_modulo_interfaz_compila_sin_ejecutar_tkinter(self):
         app = SRC / "app.py"
         compile(app.read_text(encoding="utf-8"), str(app), "exec")
