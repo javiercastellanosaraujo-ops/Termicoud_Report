@@ -46,7 +46,7 @@ class VentasTests(unittest.TestCase):
         self.assertEqual(len(venta["items"]), 1)
         actual = movimientos.aplicar_movimientos(self.productos, self.origen)
         self.assertEqual(actual[0]["stock"], 8)
-        self.assertTrue(venta["numero"].startswith("FAC-"))
+        self.assertTrue(venta["numero"].startswith("NDE-"))
 
     def test_stock_insuficiente_no_crea_venta_ni_movimiento(self):
         with self.assertRaisesRegex(ValueError, "Stock insuficiente"):
@@ -97,12 +97,12 @@ class VentasTests(unittest.TestCase):
                                [{"codigo": "SKU-1", "cantidad": 1}], descuento=99)
         self.assertEqual(ventas.listar_ventas(self.origen), [])
 
-    def test_genera_factura_pdf(self):
+    def test_genera_nota_entrega_pdf(self):
         venta = ventas.crear_venta(
             self.origen, self.productos, [{"codigo": "SKU-1", "cantidad": 1}]
         )
-        destino = Path(self.temp.name) / "factura.pdf"
-        ventas.generar_factura_pdf(venta, destino)
+        destino = Path(self.temp.name) / "nota_entrega.pdf"
+        ventas.generar_nota_entrega_pdf(venta, destino)
         self.assertTrue(destino.exists())
         self.assertGreater(destino.stat().st_size, 500)
 
