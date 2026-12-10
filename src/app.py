@@ -541,6 +541,48 @@ def abrir_rentabilidad_detallada():
               font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
               relief="flat", padx=13, pady=8, cursor="hand2").pack(side="left", padx=4)
 
+    # Gastos editables para estimar la utilidad después de gastos.
+    panel_gastos = tk.Frame(detalle, bg=BLANCO, padx=14, pady=10,
+                            highlightthickness=1, highlightbackground=BORDE)
+    panel_gastos.pack(fill="x", padx=20, pady=(0, 10))
+    tk.Label(panel_gastos, text="Ajustes de utilidad estimada",
+             font=("Segoe UI", 10, "bold"), fg=TEXTO, bg=BLANCO).grid(row=0, column=0, columnspan=5, sticky="w")
+    tk.Label(panel_gastos, text="Gastos adicionales por unidad (USD)",
+             bg=BLANCO, fg=GRIS).grid(row=1, column=0, sticky="w", pady=(7, 2))
+    entrada_gasto_extra = tk.Entry(panel_gastos, width=16, relief="solid", bd=1)
+    entrada_gasto_extra.insert(0, "0")
+    entrada_gasto_extra.grid(row=2, column=0, padx=(0, 14), ipady=4, sticky="w")
+    tk.Label(panel_gastos, text="Comisión de venta (%)",
+             bg=BLANCO, fg=GRIS).grid(row=1, column=1, sticky="w", pady=(7, 2))
+    entrada_comision = tk.Entry(panel_gastos, width=12, relief="solid", bd=1)
+    entrada_comision.insert(0, "0")
+    entrada_comision.grid(row=2, column=1, padx=(0, 14), ipady=4, sticky="w")
+    etiqueta_utilidad_neta = tk.Label(
+        panel_gastos,
+        text=f"Utilidad neta estimada: {moneda(analisis['utilidad_neta_potencial'])} · Margen neto: {analisis['margen_neto_global']:.2f}%",
+        font=("Segoe UI", 10, "bold"), fg=VERDE, bg=BLANCO)
+    etiqueta_utilidad_neta.grid(row=2, column=3, sticky="e", padx=8)
+
+    def aplicar_gastos():
+        try:
+            gasto = float(entrada_gasto_extra.get().strip().replace(",", ".") or 0)
+            comision = float(entrada_comision.get().strip().replace(",", ".") or 0)
+            nuevo = analizar_rentabilidad(
+                productos, margen_objetivo=analisis["margen_objetivo"],
+                gasto_adicional_unitario=gasto, comision_venta_pct=comision)
+            analisis.update(nuevo)
+            etiqueta_utilidad_neta.config(
+                text=f"Utilidad neta estimada: {moneda(nuevo['utilidad_neta_potencial'])} · Margen neto: {nuevo['margen_neto_global']:.2f}%")
+            messagebox.showinfo("Rentabilidad actualizada",
+                "Se actualizaron los cálculos. Los precios y costos del inventario no fueron modificados.",
+                parent=detalle)
+        except (ValueError, TypeError) as error:
+            messagebox.showwarning("Gastos no válidos", str(error), parent=detalle)
+
+    tk.Button(panel_gastos, text="Aplicar gastos",
+              command=aplicar_gastos, font=("Segoe UI", 9, "bold"),
+              fg=BLANCO, bg=AZUL, relief="flat", padx=12, pady=7).grid(row=2, column=2, padx=8)
+
     resumen = tk.Frame(detalle, bg=FONDO)
     resumen.pack(fill="x", padx=18, pady=(0, 12))
     indicadores = [
@@ -736,7 +778,10 @@ def abrir_rentabilidad_detallada():
     def recalcular_escenario():
         try:
             objetivo = float(entrada_objetivo.get().strip().replace(",", "."))
-            nuevo = analizar_rentabilidad(productos, margen_objetivo=objetivo)
+            gasto = float(entrada_gasto_extra.get().strip().replace(",", ".") or 0)
+            comision = float(entrada_comision.get().strip().replace(",", ".") or 0)
+            nuevo = analizar_rentabilidad(productos, margen_objetivo=objetivo,
+                gasto_adicional_unitario=gasto, comision_venta_pct=comision)
         except (ValueError, TypeError) as error:
             messagebox.showwarning("Margen no válido", str(error), parent=detalle)
             return
