@@ -55,6 +55,10 @@ class RentabilidadTests(unittest.TestCase):
             with self.subTest(valor=valor), self.assertRaises(ValueError):
                 rentabilidad.analizar_rentabilidad(self.productos, margen_objetivo=valor)
 
+    def test_modulo_interfaz_compila_sin_ejecutar_tkinter(self):
+        app = SRC / "app.py"
+        compile(app.read_text(encoding="utf-8"), str(app), "exec")
+
     def test_exporta_excel_y_pdf(self):
         analisis = rentabilidad.analizar_rentabilidad(self.productos)
         excel = Path(self.temp.name) / "rentabilidad.xlsx"
