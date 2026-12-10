@@ -79,6 +79,17 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 - El stock no se edita desde el catálogo; las entradas y salidas se registran en Movimientos.
 - Las modificaciones se guardan mediante escritura temporal y reemplazo atómico del archivo Excel.
 
+## Ventas y facturación
+- Punto de venta con selección de productos, cantidades y carrito.
+- Registro opcional del cliente y método de pago.
+- Descuento global validado; los precios se toman del catálogo vigente.
+- Cada venta genera una factura PDF numerada y conserva una copia de los datos comerciales.
+- Las salidas de inventario y el registro de la venta se guardan en una sola transacción SQLite.
+- Historial con filtros por fecha, consulta y regeneración de factura PDF.
+- Anulación controlada: conserva la factura como anulada y registra entradas de reverso para reintegrar existencias.
+- Los datos de ventas comparten la base local de movimientos y se separan por archivo de inventario.
+- La factura generada es un comprobante comercial interno; no sustituye una factura fiscal homologada ni calcula impuestos locales.
+
 ## QA automatizado
 - Pruebas unitarias ejecutadas en GitHub Actions en cada push o pull request hacia main.
 - Ejecutar localmente: `python -m unittest discover -s tests -v`.
