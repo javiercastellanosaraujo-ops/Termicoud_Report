@@ -1,0 +1,322 @@
+"""Interfaz de punto de venta e historial de facturas para Termicoud AutoReport."""
+import tkinter as tk
+from tkinter import ttk, messagebox
+from datetime import datetime
+from pathlib import Path
+
+from ventas import crear_venta, listar_ventas, obtener_venta_detalle, anular_venta, generar_factura_pdf
+
+
+def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
+    azul, fondo = colores["azul"], colores["fondo"]
+    blanco, texto, gris = colores["blanco"], colores["texto"], colores["gris"]
+    verde, rojo, borde = colores["verde"], colores["rojo"], colores["borde"]
+    carrito = {}
+
+    ventana = tk.Toplevel(parent)
+    ventana.title("Ventas y facturación | Termicoud AutoReport")
+    ventana.geometry("1240x820")
+    ventana.minsize(1040, 680)
+    ventana.configure(bg=fondo)
+
+    cabecera = tk.Frame(ventana, bg=fondo)
+    cabecera.pack(fill="x", padx=24, pady=(17, 12))
+    tk.Label(cabecera, text="OPERACIONES COMERCIALES / PUNTO DE VENTA",
+             font=("Segoe UI", 8, "bold"), fg=azul, bg=fondo).pack(anchor="w")
+    tk.Label(cabecera, text="Ventas y facturación", font=("Segoe UI", 23, "bold"),
+             fg=texto, bg=fondo).pack(anchor="w")
+    tk.Label(cabecera, text="Registra ventas, descuenta existencias y emite facturas PDF.",
+             font=("Segoe UI", 9), fg=gris, bg=fondo).pack(anchor="w")
+
+    datos_frame = tk.Frame(ventana, bg=blanco, padx=14, pady=11,
+                           highlightthickness=1, highlightbackground=borde)
+    datos_frame.pack(fill="x", padx=22, pady=(0, 10))
+    tk.Label(datos_frame, text="Cliente (opcional)", bg=blanco, fg=gris,
+             font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
+    cliente = tk.Entry(datos_frame, font=("Segoe UI", 10), relief="solid", bd=1)
+    cliente.grid(row=1, column=0, sticky="ew", padx=(0, 16), ipady=5)
+    tk.Label(datos_frame, text="Método de pago", bg=blanco, fg=gris,
+             font=("Segoe UI", 9, "bold")).grid(row=0, column=1, sticky="w")
+    pago = ttk.Combobox(datos_frame, state="readonly", width=22,
+                        values=["Efectivo", "Transferencia", "Pago móvil", "Tarjeta", "Otro"])
+    pago.set("Efectivo")
+    pago.grid(row=1, column=1, sticky="ew")
+    datos_frame.grid_columnconfigure(0, weight=1)
+
+    marco = tk.Frame(ventana, bg=fondo)
+    marco.pack(fill="both", expand=True, padx=22, pady=(0, 10))
+    catalogo_panel = tk.Frame(marco, bg=blanco, padx=13, pady=12,
+                              highlightthickness=1, highlightbackground=borde)
+    catalogo_panel.pack(side="left", fill="both", expand=True, padx=(0, 8))
+    carrito_panel = tk.Frame(marco, bg=blanco, padx=13, pady=12,
+                             highlightthickness=1, highlightbackground=borde)
+    carrito_panel.pack(side="left", fill="both", expand=True, padx=(8, 0))
+
+    tk.Label(catalogo_panel, text="Productos disponibles", font=("Segoe UI", 12, "bold"),
+             bg=blanco, fg=texto).pack(anchor="w", pady=(0, 8))
+    selector = ttk.Combobox(catalogo_panel, state="readonly")
+    selector.pack(fill="x", pady=(0, 8))
+    fila_cantidad = tk.Frame(catalogo_panel, bg=blanco)
+    fila_cantidad.pack(fill="x")
+    tk.Label(fila_cantidad, text="Cantidad", bg=blanco, fg=gris).pack(side="left")
+    cantidad = tk.Spinbox(fila_cantidad, from_=1, to=999999, width=8)
+    cantidad.delete(0, "end")
+    cantidad.insert(0, "1")
+    cantidad.pack(side="left", padx=8)
+    tk.Button(fila_cantidad, text="Agregar al carrito", bg=azul, fg=blanco,
+              relief="flat", padx=12, pady=7, command=lambda: agregar()).pack(side="right")
+
+    tk.Label(catalogo_panel, text="Stock y precio actualizados desde el inventario.",
+             bg=blanco, fg=gris, font=("Segoe UI", 8)).pack(anchor="w", pady=(10, 0))
+    tabla_productos = ttk.Treeview(catalogo_panel, columns=("codigo", "nombre", "stock", "precio"),
+                                   show="headings", height=12)
+    for col, title, width in [("codigo", "Código", 85), ("nombre", "Producto", 150),
+                              ("stock", "Stock", 55), ("precio", "Precio", 85)]:
+        tabla_productos.heading(col, text=title)
+        tabla_productos.column(col, width=width, minwidth=50,
+                               anchor="center" if col != "nombre" else "w")
+    tabla_productos.pack(fill="both", expand=True, pady=(10, 0))
+
+    tk.Label(carrito_panel, text="Detalle de la venta", font=("Segoe UI", 12, "bold"),
+             bg=blanco, fg=texto).pack(anchor="w", pady=(0, 8))
+    tabla_carrito = ttk.Treeview(carrito_panel,
+        columns=("codigo", "producto", "cantidad", "precio", "importe"),
+        show="headings", height=12)
+    for col, title, width in [("codigo", "Código", 75), ("producto", "Producto", 125),
+                              ("cantidad", "Cant.", 48), ("precio", "Precio", 75),
+                              ("importe", "Importe", 80)]:
+        tabla_carrito.heading(col, text=title)
+        tabla_carrito.column(col, width=width, minwidth=42,
+                             anchor="center" if col != "producto" else "w")
+    tabla_carrito.pack(fill="both", expand=True)
+
+    acciones_carrito = tk.Frame(carrito_panel, bg=blanco)
+    acciones_carrito.pack(fill="x", pady=(8, 0))
+    tk.Button(acciones_carrito, text="Quitar seleccionado", command=lambda: quitar(),
+              bg="#FFF1F0", fg=rojo, relief="flat", padx=10, pady=6).pack(side="left")
+    tk.Button(acciones_carrito, text="Vaciar carrito", command=lambda: vaciar(),
+              bg="#EAF1FF", fg=azul, relief="flat", padx=10, pady=6).pack(side="right")
+
+    pie = tk.Frame(ventana, bg=blanco, padx=18, pady=12,
+                   highlightthickness=1, highlightbackground=borde)
+    pie.pack(fill="x", padx=22, pady=(0, 16))
+    tk.Label(pie, text="Descuento (USD)", bg=blanco, fg=gris,
+             font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
+    descuento = tk.Entry(pie, width=12, font=("Segoe UI", 10), relief="solid", bd=1)
+    descuento.insert(0, "0")
+    descuento.grid(row=1, column=0, sticky="w", ipady=4)
+    total_label = tk.Label(pie, text="Subtotal: USD 0.00   |   Total: USD 0.00",
+                           bg=blanco, fg=texto, font=("Segoe UI", 13, "bold"))
+    total_label.grid(row=0, column=1, rowspan=2, padx=20)
+    tk.Button(pie, text="Historial de ventas", command=lambda: abrir_historial(),
+              bg="#EAF1FF", fg=azul, relief="flat", padx=13, pady=10).grid(row=0, column=2, rowspan=2, padx=5)
+    tk.Button(pie, text="Registrar venta y emitir factura", command=lambda: confirmar_venta(),
+              bg=azul, fg=blanco, relief="flat", padx=16, pady=10,
+              font=("Segoe UI", 9, "bold")).grid(row=0, column=3, rowspan=2, padx=5)
+    pie.grid_columnconfigure(1, weight=1)
+
+    productos = []
+    por_opcion = {}
+
+    def moneda(valor):
+        return f"USD {float(valor or 0):,.2f}"
+
+    def cargar_catalogo():
+        nonlocal productos, por_opcion
+        productos = [p for p in cargar_productos() if int(float(p.get("stock") or 0)) > 0]
+        por_opcion = {}
+        opciones = []
+        tabla_productos.delete(*tabla_productos.get_children())
+        for p in productos:
+            codigo = str(p["codigo"])
+            opcion = f"{codigo} · {p.get('nombre', codigo)}"
+            opciones.append(opcion)
+            por_opcion[opcion] = p
+            tabla_productos.insert("", "end", iid=codigo,
+                values=(codigo, p.get("nombre"), int(p["stock"]), moneda(p.get("precio_venta"))))
+        selector.configure(values=opciones)
+        if opciones and selector.get() not in por_opcion:
+            selector.current(0)
+        elif not opciones:
+            selector.set("")
+
+    def recalcular():
+        subtotal = round(sum(float(p["precio_venta"]) * int(p["cantidad"])
+                             for p in carrito.values()), 2)
+        try:
+            rebaja = float(descuento.get().strip().replace(",", ".") or 0)
+        except ValueError:
+            rebaja = 0
+        total = max(0, subtotal - rebaja)
+        total_label.config(text=f"Subtotal: {moneda(subtotal)}   |   Total: {moneda(total)}")
+        return subtotal, rebaja, total
+
+    def refrescar_carrito():
+        tabla_carrito.delete(*tabla_carrito.get_children())
+        for codigo, item in carrito.items():
+            tabla_carrito.insert("", "end", iid=codigo,
+                values=(codigo, item["nombre"], item["cantidad"],
+                        moneda(item["precio_venta"]),
+                        moneda(item["precio_venta"] * item["cantidad"])))
+        recalcular()
+
+    def agregar():
+        opcion = selector.get()
+        if opcion not in por_opcion:
+            messagebox.showwarning("Producto", "Selecciona un producto disponible.", parent=ventana)
+            return
+        try:
+            unidades = int(cantidad.get())
+            if unidades <= 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Cantidad", "Indica una cantidad entera mayor que cero.", parent=ventana)
+            return
+        p = por_opcion[opcion]
+        codigo = str(p["codigo"])
+        actual = carrito.get(codigo, {}).get("cantidad", 0)
+        if actual + unidades > int(float(p["stock"] or 0)):
+            messagebox.showwarning("Stock insuficiente",
+                f"Disponible: {int(p['stock'])}. Ya tienes {actual} en el carrito.", parent=ventana)
+            return
+        if codigo not in carrito:
+            carrito[codigo] = {"codigo": codigo, "nombre": p["nombre"],
+                               "precio_venta": float(p["precio_venta"]), "cantidad": 0}
+        carrito[codigo]["cantidad"] += unidades
+        refrescar_carrito()
+
+    def quitar():
+        seleccion = tabla_carrito.selection()
+        if not seleccion:
+            messagebox.showinfo("Carrito", "Selecciona una línea para quitar.", parent=ventana)
+            return
+        carrito.pop(seleccion[0], None)
+        refrescar_carrito()
+
+    def vaciar():
+        carrito.clear()
+        refrescar_carrito()
+
+    def ruta_factura(venta):
+        carpeta = Path(__file__).resolve().parent.parent / "reports" / "facturas"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        return carpeta / f"{venta['numero']}.pdf"
+
+    def confirmar_venta():
+        if not carrito:
+            messagebox.showwarning("Venta vacía", "Agrega productos antes de registrar la venta.", parent=ventana)
+            return
+        subtotal, rebaja, _ = recalcular()
+        if rebaja < 0 or rebaja > subtotal:
+            messagebox.showwarning("Descuento inválido", "El descuento debe estar entre cero y el subtotal.", parent=ventana)
+            return
+        try:
+            venta = crear_venta(ruta, cargar_productos(), list(carrito.values()),
+                                cliente=cliente.get(), metodo_pago=pago.get(), descuento=rebaja)
+            archivo = generar_factura_pdf(venta, ruta_factura(venta))
+            carrito.clear()
+            cliente.delete(0, "end")
+            descuento.delete(0, "end")
+            descuento.insert(0, "0")
+            refrescar_carrito()
+            cargar_catalogo()
+            al_actualizar()
+            messagebox.showinfo("Venta registrada",
+                f"Factura: {venta['numero']}\nTotal: {moneda(venta['total'])}\n\nPDF guardado en:\n{archivo}",
+                parent=ventana)
+        except Exception as error:
+            messagebox.showerror("No se pudo registrar la venta", str(error), parent=ventana)
+
+    def abrir_historial():
+        historial = tk.Toplevel(ventana)
+        historial.title("Historial de ventas | Termicoud AutoReport")
+        historial.geometry("1040x650")
+        historial.minsize(850, 520)
+        historial.configure(bg=fondo)
+        tk.Label(historial, text="HISTORIAL / FACTURACIÓN", bg=fondo, fg=azul,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=22, pady=(18, 4))
+        tk.Label(historial, text="Ventas registradas", bg=fondo, fg=texto,
+                 font=("Segoe UI", 21, "bold")).pack(anchor="w", padx=22)
+        filtros = tk.Frame(historial, bg=blanco, padx=12, pady=10)
+        filtros.pack(fill="x", padx=20, pady=12)
+        tk.Label(filtros, text="Desde (AAAA-MM-DD)", bg=blanco, fg=gris).grid(row=0, column=0, sticky="w")
+        desde = tk.Entry(filtros, width=14)
+        desde.grid(row=1, column=0, padx=(0, 10))
+        tk.Label(filtros, text="Hasta (AAAA-MM-DD)", bg=blanco, fg=gris).grid(row=0, column=1, sticky="w")
+        hasta = tk.Entry(filtros, width=14)
+        hasta.grid(row=1, column=1, padx=(0, 10))
+        tabla = ttk.Treeview(historial,
+            columns=("numero", "fecha", "cliente", "pago", "total", "estado"),
+            show="headings", height=15)
+        for col, title, width in [("numero", "Factura", 180), ("fecha", "Fecha", 150),
+                                  ("cliente", "Cliente", 180), ("pago", "Pago", 110),
+                                  ("total", "Total", 110), ("estado", "Estado", 90)]:
+            tabla.heading(col, text=title)
+            tabla.column(col, width=width, minwidth=65, anchor="center" if col != "cliente" else "w")
+        tabla.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+        pie_hist = tk.Frame(historial, bg=fondo)
+        pie_hist.pack(fill="x", padx=20, pady=(0, 16))
+
+        def refrescar_historial():
+            try:
+                registros = listar_ventas(ruta, desde.get().strip() or None,
+                                          hasta.get().strip() or None, 10000)
+            except Exception as error:
+                messagebox.showerror("Filtros", str(error), parent=historial)
+                return
+            tabla.delete(*tabla.get_children())
+            for v in registros:
+                tabla.insert("", "end", iid=str(v["id"]),
+                    values=(v["numero"], v["creada_en"], v["cliente"] or "Consumidor final",
+                            v["metodo_pago"], moneda(v["total"]), v["estado"]))
+
+        def seleccionada():
+            ids = tabla.selection()
+            if not ids:
+                messagebox.showinfo("Historial", "Selecciona una factura.", parent=historial)
+                return None
+            return obtener_venta_detalle(int(ids[0]))
+
+        def abrir_pdf_seleccionado():
+            venta = seleccionada()
+            if not venta:
+                return
+            destino = ruta_factura(venta)
+            generar_factura_pdf(venta, destino)
+            messagebox.showinfo("Factura PDF", f"Factura guardada en:\n{destino}", parent=historial)
+
+        def anular_seleccionada():
+            venta = seleccionada()
+            if not venta:
+                return
+            if venta["estado"] != "Emitida":
+                messagebox.showinfo("Anulación", "La factura ya está anulada.", parent=historial)
+                return
+            if not messagebox.askyesno("Confirmar anulación",
+                    f"¿Anular {venta['numero']}? Se registrará una entrada de reverso al inventario.",
+                    parent=historial):
+                return
+            try:
+                anular_venta(venta["id"])
+                refrescar_historial()
+                cargar_catalogo()
+                al_actualizar()
+                messagebox.showinfo("Factura anulada",
+                    "La factura quedó anulada y las unidades fueron reintegradas al inventario.",
+                    parent=historial)
+            except Exception as error:
+                messagebox.showerror("No se pudo anular", str(error), parent=historial)
+
+        tk.Button(filtros, text="Aplicar filtros", command=refrescar_historial,
+                  bg=azul, fg=blanco, relief="flat", padx=12, pady=6).grid(row=1, column=2)
+        tk.Button(pie_hist, text="Volver a generar PDF", command=abrir_pdf_seleccionado,
+                  bg="#EAF1FF", fg=azul, relief="flat", padx=12, pady=8).pack(side="left")
+        tk.Button(pie_hist, text="Anular factura", command=anular_seleccionada,
+                  bg="#FFF1F0", fg=rojo, relief="flat", padx=12, pady=8).pack(side="left", padx=8)
+        tk.Button(pie_hist, text="Actualizar", command=refrescar_historial,
+                  bg="#EAF1FF", fg=azul, relief="flat", padx=12, pady=8).pack(side="right")
+        refrescar_historial()
+
+    descuento.bind("<KeyRelease>", lambda _e: recalcular())
+    cargar_catalogo()
+    return ventana
