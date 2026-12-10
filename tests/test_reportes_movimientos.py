@@ -1,3 +1,4 @@
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -65,8 +66,14 @@ class ReportesMovimientosTests(unittest.TestCase):
         self.assertGreater(excel.stat().st_size, 0)
         self.assertGreater(pdf.stat().st_size, 0)
         self.assertGreater(respaldo.stat().st_size, 0)
-        with __import__("sqlite3").connect(respaldo) as conn:
-            total = conn.execute("SELECT COUNT(*) FROM movimientos").fetchone()[0]
+
+        conn = sqlite3.connect(respaldo)
+        try:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM movimientos"
+            ).fetchone()[0]
+        finally:
+            conn.close()
         self.assertEqual(total, 1)
 
 
