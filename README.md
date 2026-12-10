@@ -90,4 +90,9 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 - Identifica productos con pérdida por unidad y productos por debajo del margen objetivo.
 - Escenario de precio sugerido: calcula el precio de venta necesario para alcanzar un margen objetivo configurable en el motor de análisis (30% por defecto). No modifica automáticamente los precios del inventario.
 - Exporta el análisis a Excel (Resumen, Productos y Categorías) y PDF.
+- Distingue ganancia comercial (antes de gastos adicionales) y utilidad neta estimada (después de gastos por unidad y comisión porcentual).
+- Permite simular gastos adicionales unitarios, comisión de venta y margen neto deseado sin modificar el Excel original.
+- El panel ejecutivo actualiza indicadores, colores de pérdidas, comparación gráfica por categoría, top 10 por utilidad neta, productos con pérdida después de gastos y productos sin stock.
+- El precio sugerido considera costo, gasto adicional unitario, comisión y margen neto objetivo.
+- Exporta los parámetros y resultados de ambos enfoques a Excel (Resumen, Productos y Categorías) y PDF.
 - Incluye validación de importes no negativos y del margen objetivo (0% a menos de 100%).
