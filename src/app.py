@@ -11,6 +11,7 @@ from inteligencia import (
     obtener_configuracion, guardar_configuracion, calcular_predicciones,
     exportar_reporte_inteligencia, exportar_reporte_inteligencia_pdf
 )
+from productos_ui import abrir_gestion_productos
 
 
 # ---------------- CONFIGURACIÓN ----------------
@@ -1769,6 +1770,11 @@ def boton_menu(texto, comando):
 
 boton_menu("▦   Panel general", cargar_datos)
 boton_menu("▣   Inventario", abrir_inventario)
+boton_menu("＋   Gestión de productos", lambda: abrir_gestion_productos(
+    ventana, archivo_seleccionado, cargar_productos_con_movimientos, cargar_datos,
+    {"azul": AZUL, "fondo": FONDO, "blanco": BLANCO, "texto": TEXTO,
+     "gris": GRIS, "verde": VERDE, "rojo": ROJO, "borde": BORDE}
+))
 boton_menu("⚠   Alertas inteligentes", abrir_alertas_inteligentes)
 boton_menu("⇄   Movimientos", abrir_movimientos_inventario)
 boton_menu("＋   Seleccionar Excel", seleccionar_excel)
