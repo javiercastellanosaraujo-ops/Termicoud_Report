@@ -16,22 +16,27 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
 
     ventana = tk.Toplevel(parent)
     ventana.title("Ventas y notas de entrega | Termicoud AutoReport")
-    ventana.geometry("1180x760")
-    ventana.minsize(980, 620)
+    # Ajustar la ventana al área visible para no quedar detrás de la barra de tareas.
+    ancho = min(1180, max(900, ventana.winfo_screenwidth() - 60))
+    alto = min(700, max(540, ventana.winfo_screenheight() - 120))
+    x = max(0, (ventana.winfo_screenwidth() - ancho) // 2)
+    y = max(0, (ventana.winfo_screenheight() - alto) // 2)
+    ventana.geometry(f"{ancho}x{alto}+{x}+{y}")
+    ventana.minsize(900, 540)
     ventana.configure(bg=fondo)
 
     cabecera = tk.Frame(ventana, bg=fondo)
-    cabecera.pack(fill="x", padx=24, pady=(17, 12))
+    cabecera.pack(fill="x", padx=20, pady=(10, 6))
     tk.Label(cabecera, text="OPERACIONES COMERCIALES / PUNTO DE VENTA",
              font=("Segoe UI", 8, "bold"), fg=azul, bg=fondo).pack(anchor="w")
-    tk.Label(cabecera, text="Ventas y notas de entrega", font=("Segoe UI", 23, "bold"),
+    tk.Label(cabecera, text="Ventas y notas de entrega", font=("Segoe UI", 20, "bold"),
              fg=texto, bg=fondo).pack(anchor="w")
     tk.Label(cabecera, text="Registra ventas, descuenta existencias y genera notas de entrega PDF.",
              font=("Segoe UI", 9), fg=gris, bg=fondo).pack(anchor="w")
 
-    datos_frame = tk.Frame(ventana, bg=blanco, padx=14, pady=11,
+    datos_frame = tk.Frame(ventana, bg=blanco, padx=12, pady=7,
                            highlightthickness=1, highlightbackground=borde)
-    datos_frame.pack(fill="x", padx=22, pady=(0, 10))
+    datos_frame.pack(fill="x", padx=18, pady=(0, 7))
     tk.Label(datos_frame, text="Cliente (opcional)", bg=blanco, fg=gris,
              font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
     cliente = tk.Entry(datos_frame, font=("Segoe UI", 10), relief="solid", bd=1)
@@ -46,7 +51,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
 
     marco = tk.Frame(ventana, bg=fondo)
     marco.pack(fill="both", expand=True, padx=22, pady=(0, 10))
-    catalogo_panel = tk.Frame(marco, bg=blanco, padx=13, pady=12,
+    catalogo_panel = tk.Frame(marco, bg=blanco, padx=11, pady=8,
                               highlightthickness=1, highlightbackground=borde)
     catalogo_panel.pack(side="left", fill="both", expand=True, padx=(0, 8))
     carrito_panel = tk.Frame(marco, bg=blanco, padx=13, pady=12,
@@ -70,7 +75,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     tk.Label(catalogo_panel, text="Stock y precio actualizados desde el inventario.",
              bg=blanco, fg=gris, font=("Segoe UI", 8)).pack(anchor="w", pady=(10, 0))
     tabla_productos = ttk.Treeview(catalogo_panel, columns=("codigo", "nombre", "stock", "precio"),
-                                   show="headings", height=12)
+                                   show="headings", height=7)
     for col, title, width in [("codigo", "Código", 85), ("nombre", "Producto", 150),
                               ("stock", "Stock", 55), ("precio", "Precio", 85)]:
         tabla_productos.heading(col, text=title)
@@ -98,16 +103,20 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     tk.Button(acciones_carrito, text="Vaciar carrito", command=lambda: vaciar(),
               bg="#EAF1FF", fg=azul, relief="flat", padx=10, pady=6).pack(side="right")
 
-    pie = tk.Frame(ventana, bg=blanco, padx=18, pady=12,
+    pie = tk.Frame(ventana, bg=blanco, padx=12, pady=7,
                    highlightthickness=1, highlightbackground=borde)
     pie.pack(side="bottom", fill="x", padx=22, pady=(0, 12))
-    tk.Label(pie, text="Descuento aplicado (USD)", bg=blanco, fg=gris,
-             font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
-    descuento = tk.Entry(pie, width=13, font=("Segoe UI", 10), relief="solid", bd=1)
+    # Pie compacto en una sola fila: permanece visible incluso con la barra de tareas.
+    descuento_box = tk.Frame(pie, bg=blanco)
+    descuento_box.grid(row=0, column=0, sticky="w", padx=(0, 10))
+    tk.Label(descuento_box, text="Descuento (USD)", bg=blanco, fg=gris,
+             font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
+    descuento = tk.Entry(descuento_box, width=9, font=("Segoe UI", 10), relief="solid", bd=1)
     descuento.insert(0, "0.00")
-    descuento.grid(row=1, column=0, sticky="w", ipady=5)
+    descuento.pack(side="left", ipady=4)
+
     resumen = tk.Frame(pie, bg=blanco)
-    resumen.grid(row=0, column=1, rowspan=2, padx=24, sticky="e")
+    resumen.grid(row=0, column=1, sticky="ew", padx=8)
     subtotal_label = tk.Label(resumen, text="Subtotal: USD 0.00", bg=blanco, fg=gris,
                               font=("Segoe UI", 9))
     subtotal_label.pack(anchor="e")
@@ -115,14 +124,15 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
                                font=("Segoe UI", 9, "bold"))
     descuento_label.pack(anchor="e")
     total_label = tk.Label(resumen, text="TOTAL: USD 0.00", bg=blanco, fg=azul,
-                           font=("Segoe UI", 15, "bold"))
-    total_label.pack(anchor="e", pady=(2, 0))
-    tk.Button(pie, text="Historial de notas", command=lambda: abrir_historial(),
-              bg="#EAF1FF", fg=azul, relief="flat", padx=13, pady=10).grid(row=0, column=2, rowspan=2, padx=5)
-    boton_registrar = tk.Button(pie, text="Registrar nota y generar PDF", command=lambda: confirmar_venta(),
-              bg=azul, fg=blanco, relief="flat", padx=16, pady=10,
+                           font=("Segoe UI", 13, "bold"))
+    total_label.pack(anchor="e")
+
+    tk.Button(pie, text="Historial", command=lambda: abrir_historial(),
+              bg="#EAF1FF", fg=azul, relief="flat", padx=9, pady=8).grid(row=0, column=2, padx=4)
+    boton_registrar = tk.Button(pie, text="Registrar nota / PDF", command=lambda: confirmar_venta(),
+              bg=azul, fg=blanco, relief="flat", padx=11, pady=8,
               font=("Segoe UI", 9, "bold"))
-    boton_registrar.grid(row=0, column=3, rowspan=2, padx=5)
+    boton_registrar.grid(row=0, column=3, padx=(4, 0))
     pie.grid_columnconfigure(1, weight=1)
 
     productos = []
