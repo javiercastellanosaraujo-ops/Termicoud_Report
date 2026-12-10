@@ -48,6 +48,16 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
                         values=["Efectivo", "Transferencia", "Pago móvil", "Tarjeta", "Otro"])
     pago.set("Efectivo")
     pago.grid(row=1, column=1, sticky="ew")
+    tk.Label(datos_frame, text="Modalidad", bg=blanco, fg=gris,
+             font=("Segoe UI", 9, "bold")).grid(row=0, column=2, sticky="w", padx=(10, 0))
+    modalidad = ttk.Combobox(datos_frame, state="readonly", width=16, values=["Divisas (USD)", "Bolívares (Bs.)"])
+    modalidad.set("Divisas (USD)")
+    modalidad.grid(row=1, column=2, padx=(10, 0))
+    tk.Label(datos_frame, text="Tasa Bs. por USD", bg=blanco, fg=gris,
+             font=("Segoe UI", 9, "bold")).grid(row=0, column=3, sticky="w", padx=(10, 0))
+    tasa = tk.Entry(datos_frame, width=12, font=("Segoe UI", 10), relief="solid", bd=1)
+    tasa.insert(0, "1.00")
+    tasa.grid(row=1, column=3, padx=(10, 0), ipady=5)
     datos_frame.grid_columnconfigure(0, weight=1)
 
     marco = tk.Frame(ventana, bg=fondo)
@@ -87,11 +97,11 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     tk.Label(carrito_panel, text="Detalle de la venta", font=("Segoe UI", 12, "bold"),
              bg=blanco, fg=texto).pack(anchor="w", pady=(0, 8))
     tabla_carrito = ttk.Treeview(carrito_panel,
-        columns=("codigo", "producto", "cantidad", "precio", "importe"),
+        columns=("codigo", "producto", "cantidad", "precio", "descuento", "importe"),
         show="headings", height=12)
-    for col, title, width in [("codigo", "Código", 75), ("producto", "Producto", 125),
-                              ("cantidad", "Cant.", 48), ("precio", "Precio", 75),
-                              ("importe", "Importe", 80)]:
+    for col, title, width in [("codigo", "Código", 65), ("producto", "Producto", 105),
+                              ("cantidad", "Cant.", 42), ("precio", "Precio", 65),
+                              ("descuento", "Desc. %", 58), ("importe", "Neto", 70)]:
         tabla_carrito.heading(col, text=title)
         tabla_carrito.column(col, width=width, minwidth=42,
                              anchor="center" if col != "producto" else "w")
@@ -104,17 +114,23 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     tk.Button(acciones_carrito, text="Vaciar carrito", command=lambda: vaciar(),
               bg="#EAF1FF", fg=azul, relief="flat", padx=10, pady=6).pack(side="right")
 
+    fila_descuento = tk.Frame(carrito_panel, bg=blanco)
+    fila_descuento.pack(fill="x", pady=(8, 0))
+    tk.Label(fila_descuento, text="Descuento del producto seleccionado (%)", bg=blanco,
+             fg=gris, font=("Segoe UI", 9, "bold")).pack(side="left")
+    descuento_producto = tk.Entry(fila_descuento, width=7, font=("Segoe UI", 10), relief="solid", bd=1)
+    descuento_producto.insert(0, "0")
+    descuento_producto.pack(side="left", padx=8)
+    boton_descuento = tk.Button(fila_descuento, text="Aplicar al producto", bg="#EAF1FF",
+             fg=azul, relief="flat", padx=10, pady=6, command=lambda: aplicar_descuento_producto())
+    boton_descuento.pack(side="right")
+
     pie = tk.Frame(ventana, bg=blanco, padx=12, pady=7,
                    highlightthickness=1, highlightbackground=borde)
     pie.pack(side="bottom", fill="x", padx=22, pady=(0, 12))
     # Pie compacto en una sola fila: permanece visible incluso con la barra de tareas.
-    descuento_box = tk.Frame(pie, bg=blanco)
-    descuento_box.grid(row=0, column=0, sticky="w", padx=(0, 10))
-    tk.Label(descuento_box, text="Descuento (USD)", bg=blanco, fg=gris,
-             font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
-    descuento = tk.Entry(descuento_box, width=9, font=("Segoe UI", 10), relief="solid", bd=1)
-    descuento.insert(0, "0.00")
-    descuento.pack(side="left", ipady=4)
+    tk.Label(pie, text="Descuentos por producto", bg=blanco, fg=gris,
+             font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w", padx=(0, 10))
 
     resumen = tk.Frame(pie, bg=blanco)
     resumen.grid(row=0, column=1, sticky="ew", padx=8)
@@ -139,8 +155,24 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     productos = []
     por_opcion = {}
 
+    def es_divisa():
+        return modalidad.get() == "Divisas (USD)"
+
+    def tasa_actual():
+        try:
+            valor = float(tasa.get().strip().replace(",", ".") or 0)
+        except ValueError:
+            return 0
+        return valor
+
+    def factor_moneda():
+        return 1.0 if es_divisa() else tasa_actual()
+
+    def simbolo_moneda():
+        return "USD" if es_divisa() else "Bs."
+
     def moneda(valor):
-        return f"USD {float(valor or 0):,.2f}"
+        return f"{simbolo_moneda()} {float(valor or 0) * factor_moneda():,.2f}"
 
     def cargar_catalogo():
         nonlocal productos, por_opcion
@@ -164,13 +196,12 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     def recalcular():
         subtotal = round(sum(float(p["precio_venta"]) * int(p["cantidad"])
                              for p in carrito.values()), 2)
-        try:
-            rebaja = float(descuento.get().strip().replace(",", ".") or 0)
-        except ValueError:
-            rebaja = 0
-        total = max(0, subtotal - rebaja)
+        rebaja = round(sum(float(p["precio_venta"]) * int(p["cantidad"]) *
+                           float(p.get("descuento_porcentaje", 0)) / 100
+                           for p in carrito.values()), 2)
+        total = round(subtotal - rebaja, 2)
         subtotal_label.config(text=f"Subtotal: {moneda(subtotal)}")
-        descuento_label.config(text=f"Descuento aplicado: -{moneda(rebaja)}")
+        descuento_label.config(text=f"Descuentos: -{moneda(rebaja)}")
         total_label.config(text=f"TOTAL: {moneda(total)}")
         return subtotal, rebaja, total
 
@@ -180,7 +211,9 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             tabla_carrito.insert("", "end", iid=codigo,
                 values=(codigo, item["nombre"], item["cantidad"],
                         moneda(item["precio_venta"]),
-                        moneda(item["precio_venta"] * item["cantidad"])))
+                        f"{item.get('descuento_porcentaje', 0):.1f}%",
+                        moneda(item["precio_venta"] * item["cantidad"] *
+                               (1 - float(item.get("descuento_porcentaje", 0)) / 100))))
         recalcular()
 
     def agregar():
@@ -204,8 +237,37 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             return
         if codigo not in carrito:
             carrito[codigo] = {"codigo": codigo, "nombre": p["nombre"],
-                               "precio_venta": float(p["precio_venta"]), "cantidad": 0}
+                               "precio_venta": float(p["precio_venta"]), "cantidad": 0,
+                               "descuento_porcentaje": 0.0}
         carrito[codigo]["cantidad"] += unidades
+        refrescar_carrito()
+
+    def aplicar_descuento_producto():
+        if not es_divisa():
+            messagebox.showinfo("Descuento no disponible",
+                "Los descuentos por producto solo se permiten en modalidad Divisas (USD).", parent=ventana)
+            return
+        seleccion = tabla_carrito.selection()
+        if not seleccion:
+            messagebox.showinfo("Descuento", "Selecciona un producto del carrito.", parent=ventana)
+            return
+        try:
+            porcentaje = float(descuento_producto.get().strip().replace(",", ".") or 0)
+            if porcentaje < 0 or porcentaje > 100:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Descuento inválido", "Indica un porcentaje entre 0 y 100.", parent=ventana)
+            return
+        carrito[seleccion[0]]["descuento_porcentaje"] = porcentaje
+        refrescar_carrito()
+
+    def cambiar_modalidad(_event=None):
+        habilitado = "normal" if es_divisa() else "disabled"
+        descuento_producto.config(state=habilitado)
+        boton_descuento.config(state=habilitado)
+        if not es_divisa():
+            for item in carrito.values():
+                item["descuento_porcentaje"] = 0.0
         refrescar_carrito()
 
     def quitar():
@@ -233,15 +295,20 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             messagebox.showwarning("Venta vacía", "Agrega productos antes de registrar la nota.", parent=ventana)
             return
         subtotal, rebaja, _ = recalcular()
-        if rebaja < 0 or rebaja > subtotal:
-            messagebox.showwarning("Descuento inválido", "El descuento debe estar entre cero y el subtotal.", parent=ventana)
+        tasa_valor = tasa_actual()
+        if tasa_valor <= 0:
+            messagebox.showwarning("Tasa inválida", "Indica una tasa de cambio mayor que cero.", parent=ventana)
+            return
+        if not es_divisa() and rebaja > 0:
+            messagebox.showwarning("Descuento no permitido", "Los descuentos solo se permiten en modalidad divisas.", parent=ventana)
             return
 
         registro_en_proceso = True
         boton_registrar.config(state="disabled", text="Registrando...")
         try:
             venta = crear_venta(ruta, cargar_productos(), list(carrito.values()),
-                                cliente=cliente.get(), metodo_pago=pago.get(), descuento=rebaja)
+                                cliente=cliente.get(), metodo_pago=pago.get(),
+                                moneda="USD" if es_divisa() else "BS", tasa_cambio=tasa_valor)
         except Exception as error:
             messagebox.showerror("No se pudo registrar la nota de entrega", str(error), parent=ventana)
             return
@@ -254,8 +321,8 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         # antes de generar el PDF evita que un fallo de impresión duplique la operación.
         carrito.clear()
         cliente.delete(0, "end")
-        descuento.delete(0, "end")
-        descuento.insert(0, "0.00")
+        descuento_producto.delete(0, "end")
+        descuento_producto.insert(0, "0")
         refrescar_carrito()
         cargar_catalogo()
         al_actualizar()
@@ -372,6 +439,8 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
                   bg="#EAF1FF", fg=azul, relief="flat", padx=12, pady=8).pack(side="right")
         refrescar_historial()
 
-    descuento.bind("<KeyRelease>", lambda _e: recalcular())
+    modalidad.bind("<<ComboboxSelected>>", cambiar_modalidad)
+    tasa.bind("<KeyRelease>", lambda _e: refrescar_carrito())
+    descuento_producto.bind("<Return>", lambda _e: aplicar_descuento_producto())
     cargar_catalogo()
     return ventana
