@@ -19,7 +19,7 @@ ETIQUETAS = {
     "precio_compra": ("precio compra", "costo", "costo usd", "costo (usd)", "precio de compra"),
     "precio_venta": ("precio venta", "precio venta usd", "precio venta (usd)", "precio de venta", "pvp"),
     "min_stock": ("stock minimo", "minimo", "stock min", "min stock"),
-    "estado": ("estado", "estatus", "status"),
+    "estado_catalogo": ("estado catalogo", "estado producto", "estatus catalogo", "status catalogo"),
 }
 
 
@@ -38,6 +38,17 @@ def _mapear_columnas(hoja):
     faltan = [campo for campo in CAMPOS if campo not in columnas]
     if faltan:
         raise ValueError("Faltan columnas obligatorias en el Excel: " + ", ".join(faltan))
+    # Compatibilidad con inventarios antiguos: solo reutiliza "Estado" si
+    # contiene estados del catálogo, nunca si contiene fórmulas/estados de stock.
+    if "estado_catalogo" not in columnas:
+        indice_estado = next((i for i, h in enumerate(encabezados, start=1)
+                              if h in ("estado", "estatus", "status")), None)
+        if indice_estado:
+            valores = [str(hoja.cell(f, indice_estado).value or "").strip().casefold()
+                       for f in range(2, hoja.max_row + 1)
+                       if hoja.cell(f, columnas["codigo"]).value not in (None, "")]
+            if all(v in ("", "activo", "inactivo") for v in valores):
+                columnas["estado_catalogo"] = indice_estado
     return columnas
 
 
@@ -111,8 +122,8 @@ def listar_productos(ruta, incluir_inactivos=False):
             if codigo in (None, ""):
                 continue
             estado = "Activo"
-            if "estado" in columnas:
-                estado = str(hoja.cell(fila, columnas["estado"]).value or "Activo").strip().title()
+            if "estado_catalogo" in columnas:
+                estado = str(hoja.cell(fila, columnas["estado_catalogo"]).value or "Activo").strip().title()
             if not incluir_inactivos and estado == "Inactivo":
                 continue
             item = {"fila": fila, "estado": estado}
@@ -144,8 +155,8 @@ def agregar_producto(ruta, datos):
         fila = hoja.max_row + 1
         for campo in CAMPOS:
             hoja.cell(fila, columnas[campo]).value = producto[campo]
-        if "estado" in columnas:
-            hoja.cell(fila, columnas["estado"]).value = "Activo"
+        if "estado_catalogo" in columnas:
+            hoja.cell(fila, columnas["estado_catalogo"]).value = "Activo"
         _guardar_atomico(libro, ruta)
         return producto
     except Exception:
@@ -179,10 +190,10 @@ def actualizar_producto(ruta, codigo, datos):
 def cambiar_estado_producto(ruta, codigo, activo):
     libro, hoja, columnas = _abrir(ruta)
     try:
-        if "estado" not in columnas:
+        if "estado_catalogo" not in columnas:
             indice = hoja.max_column + 1
-            hoja.cell(1, indice).value = "Estado"
-            columnas["estado"] = indice
+            hoja.cell(1, indice).value = "Estado catálogo"
+            columnas["estado_catalogo"] = indice
         fila_objetivo = None
         for fila in range(2, hoja.max_row + 1):
             valor = hoja.cell(fila, columnas["codigo"]).value
@@ -191,7 +202,7 @@ def cambiar_estado_producto(ruta, codigo, activo):
                 break
         if fila_objetivo is None:
             raise ValueError(f"No existe el producto {codigo}.")
-        hoja.cell(fila_objetivo, columnas["estado"]).value = "Activo" if activo else "Inactivo"
+        hoja.cell(fila_objetivo, columnas["estado_catalogo"]).value = "Activo" if activo else "Inactivo"
         _guardar_atomico(libro, ruta)
     except Exception:
         libro.close()
