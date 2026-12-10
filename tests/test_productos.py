@@ -83,7 +83,7 @@ class ProductosTests(unittest.TestCase):
         wb = load_workbook(self.archivo)
         ws = wb["Inventario"]
         ws.cell(1, 9).value = "Status"
-        ws.cell(2, 9).value = "Inactive"
+        ws.cell(2, 9).value = "Inactivo"
         wb.save(self.archivo)
         wb.close()
         self.assertEqual(cargar_excel(self.archivo), [])
