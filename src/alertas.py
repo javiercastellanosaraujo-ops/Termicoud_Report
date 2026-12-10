@@ -41,10 +41,10 @@ def _numero(valor):
         return 0.0
 
 
-def _reglas(producto):
-    from inteligencia import obtener_configuracion
-
-    config = obtener_configuracion()
+def _reglas(producto, config=None):
+    if config is None:
+        from inteligencia import obtener_configuracion
+        config = obtener_configuracion()
     stock = int(_numero(producto.get("stock")))
     minimo = int(_numero(producto.get("min_stock")))
     costo = _numero(producto.get("precio_compra"))
@@ -61,6 +61,8 @@ def _reglas(producto):
 
 def sincronizar_alertas(productos):
     """Crea alertas nuevas, conserva las atendidas y resuelve condiciones corregidas."""
+    from inteligencia import obtener_configuracion
+    config = obtener_configuracion()
     presentes = set()
     creadas = 0
     resueltas = 0
@@ -94,7 +96,7 @@ def sincronizar_alertas(productos):
             categoria = str(producto.get("categoria") or "Sin categoría")
             stock = int(_numero(producto.get("stock")))
             minimo = int(_numero(producto.get("min_stock")))
-            for tipo, prioridad, mensaje in _reglas(producto):
+            for tipo, prioridad, mensaje in _reglas(producto, config):
                 clave = (codigo, tipo)
                 presentes.add(clave)
                 fila = conexion.execute(
