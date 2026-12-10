@@ -44,6 +44,7 @@ def normalizar_encabezado(valor):
         "stock": "stock", "existencias": "stock", "cantidad": "stock",
         "stock minimo": "min_stock", "minimo": "min_stock",
         "stock min": "min_stock", "min stock": "min_stock",
+        "estado": "estado", "estatus": "estado", "status": "estado",
     }
     return equivalencias.get(texto, texto.replace(" ", "_"))
 
