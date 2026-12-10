@@ -12,6 +12,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     blanco, texto, gris = colores["blanco"], colores["texto"], colores["gris"]
     verde, rojo, borde = colores["verde"], colores["rojo"], colores["borde"]
     carrito = {}
+    registro_en_proceso = False
 
     ventana = tk.Toplevel(parent)
     ventana.title("Ventas y notas de entrega | Termicoud AutoReport")
@@ -118,9 +119,10 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     total_label.pack(anchor="e", pady=(2, 0))
     tk.Button(pie, text="Historial de notas", command=lambda: abrir_historial(),
               bg="#EAF1FF", fg=azul, relief="flat", padx=13, pady=10).grid(row=0, column=2, rowspan=2, padx=5)
-    tk.Button(pie, text="Registrar nota y generar PDF", command=lambda: confirmar_venta(),
+    boton_registrar = tk.Button(pie, text="Registrar nota y generar PDF", command=lambda: confirmar_venta(),
               bg=azul, fg=blanco, relief="flat", padx=16, pady=10,
-              font=("Segoe UI", 9, "bold")).grid(row=0, column=3, rowspan=2, padx=5)
+              font=("Segoe UI", 9, "bold"))
+    boton_registrar.grid(row=0, column=3, rowspan=2, padx=5)
     pie.grid_columnconfigure(1, weight=1)
 
     productos = []
@@ -213,29 +215,50 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         return carpeta / f"{venta['numero']}.pdf"
 
     def confirmar_venta():
+        nonlocal registro_en_proceso
+        if registro_en_proceso:
+            return
         if not carrito:
-            messagebox.showwarning("Venta vacía", "Agrega productos antes de registrar la venta.", parent=ventana)
+            messagebox.showwarning("Venta vacía", "Agrega productos antes de registrar la nota.", parent=ventana)
             return
         subtotal, rebaja, _ = recalcular()
         if rebaja < 0 or rebaja > subtotal:
             messagebox.showwarning("Descuento inválido", "El descuento debe estar entre cero y el subtotal.", parent=ventana)
             return
+
+        registro_en_proceso = True
+        boton_registrar.config(state="disabled", text="Registrando...")
         try:
             venta = crear_venta(ruta, cargar_productos(), list(carrito.values()),
                                 cliente=cliente.get(), metodo_pago=pago.get(), descuento=rebaja)
-            archivo = generar_nota_entrega_pdf(venta, ruta_nota_entrega(venta))
-            carrito.clear()
-            cliente.delete(0, "end")
-            descuento.delete(0, "end")
-            descuento.insert(0, "0")
-            refrescar_carrito()
-            cargar_catalogo()
-            al_actualizar()
-            messagebox.showinfo("Nota de entrega registrada",
-                f"Nota de entrega: {venta['numero']}\nTotal: {moneda(venta['total'])}\n\nDocumento PDF guardado en:\n{archivo}",
-                parent=ventana)
         except Exception as error:
             messagebox.showerror("No se pudo registrar la nota de entrega", str(error), parent=ventana)
+            return
+        finally:
+            # La transacción solo se crea una vez. Evita dobles clics durante el registro.
+            registro_en_proceso = False
+            boton_registrar.config(state="normal", text="Registrar nota y generar PDF")
+
+        # La nota ya quedó registrada y el stock descontado. Limpiar el carrito
+        # antes de generar el PDF evita que un fallo de impresión duplique la operación.
+        carrito.clear()
+        cliente.delete(0, "end")
+        descuento.delete(0, "end")
+        descuento.insert(0, "0.00")
+        refrescar_carrito()
+        cargar_catalogo()
+        al_actualizar()
+
+        try:
+            archivo = generar_nota_entrega_pdf(venta, ruta_nota_entrega(venta))
+            messagebox.showinfo("Nota de entrega registrada",
+                f"Nota: {venta['numero']}\nTotal: {moneda(venta['total'])}\n\nPDF guardado en:\n{archivo}",
+                parent=ventana)
+        except Exception as error:
+            messagebox.showwarning("Nota registrada; PDF pendiente",
+                f"La nota {venta['numero']} y la salida de inventario ya quedaron registradas. "
+                f"No vuelvas a registrar la venta.\n\nError al generar el PDF: {error}",
+                parent=ventana)
 
     def abrir_historial():
         historial = tk.Toplevel(ventana)
