@@ -78,6 +78,28 @@ class ProductosTests(unittest.TestCase):
         self.assertEqual(len(activos), 1)
         self.assertEqual(activos[0]["codigo"], "B-2")
 
+    def test_estado_stock_con_formula_no_se_confunde_con_estado_catalogo(self):
+        from main import cargar_excel
+        wb = load_workbook(self.archivo)
+        ws = wb["Inventario"]
+        ws.cell(1, 9).value = "Estado"
+        ws.cell(2, 9).value = '=IF(F2=0,"Agotado",IF(F2<=G2,"Stock bajo","Disponible"))'
+        wb.save(self.archivo)
+        wb.close()
+
+        producto = productos.listar_productos(self.archivo, incluir_inactivos=True)[0]
+        self.assertEqual(producto["estado"], "Activo")
+        self.assertEqual(len(cargar_excel(self.archivo)), 1)
+
+        productos.cambiar_estado_producto(self.archivo, "A-1", False)
+        wb = load_workbook(self.archivo, data_only=False)
+        ws = wb["Inventario"]
+        self.assertEqual(ws.cell(2, 9).value, '=IF(F2=0,"Agotado",IF(F2<=G2,"Stock bajo","Disponible"))')
+        self.assertEqual(ws.cell(1, 10).value, "Estado catálogo")
+        self.assertEqual(ws.cell(2, 10).value, "Inactivo")
+        wb.close()
+        self.assertEqual(cargar_excel(self.archivo), [])
+
     def test_reconoce_alias_status_en_excel(self):
         from main import cargar_excel
         wb = load_workbook(self.archivo)
