@@ -45,6 +45,8 @@ def normalizar_encabezado(valor):
         "stock minimo": "min_stock", "minimo": "min_stock",
         "stock min": "min_stock", "min stock": "min_stock",
         "estado": "estado", "estatus": "estado", "status": "estado",
+        "estado catalogo": "estado_catalogo", "estado producto": "estado_catalogo",
+        "estatus catalogo": "estado_catalogo", "status catalogo": "estado_catalogo",
     }
     return equivalencias.get(texto, texto.replace(" ", "_"))
 
@@ -84,7 +86,14 @@ def cargar_excel(ruta):
             continue
         # Los productos desactivados permanecen en el Excel como historial,
         # pero dejan de participar en el inventario operativo.
-        if str(registro.get("estado") or "Activo").strip().casefold() == "inactivo":
+        estado_catalogo = registro.get("estado_catalogo")
+        # Compatibilidad con hojas antiguas: "Estado" solo controla el catálogo
+        # si no contiene fórmulas ni estados operativos como Agotado/Stock bajo.
+        if estado_catalogo is None:
+            estado_legacy = str(registro.get("estado") or "").strip().casefold()
+            if estado_legacy in ("activo", "inactivo"):
+                estado_catalogo = estado_legacy
+        if str(estado_catalogo or "activo").strip().casefold() == "inactivo":
             continue
         # Los campos opcionales se mantienen compatibles con los cálculos y PDF.
         registro["categoria"] = registro.get("categoria") or "Sin categoría"
