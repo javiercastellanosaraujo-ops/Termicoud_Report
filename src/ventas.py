@@ -238,12 +238,20 @@ def generar_nota_entrega_pdf(venta, destino):
         Paragraph("NOTA DE ENTREGA", styles["Title"]),
         Paragraph(f"<b>Número:</b> {venta['numero']} &nbsp;&nbsp; <b>Fecha:</b> {venta['creada_en']}", styles["Normal"]),
         Paragraph(f"<b>Cliente:</b> {venta.get('cliente') or 'Consumidor final'} &nbsp;&nbsp; <b>Pago:</b> {venta['metodo_pago']}", styles["Normal"]),
-        Paragraph(f"<b>Estado:</b> {venta['estado']}", styles["Normal"]), Spacer(1, 10*mm)]
-    datos = [["Código", "Descripción", "Cantidad", "Precio unitario", "Importe"]]
+        Paragraph(f"<b>Estado:</b> {venta['estado']} &nbsp;&nbsp; <b>Moneda:</b> {venta.get('moneda', 'USD')}", styles["Normal"]), Spacer(1, 10*mm)]
+    moneda = venta.get("moneda", "USD")
+    tasa = float(venta.get("tasa_cambio", 1) or 1)
+    factor = 1 if moneda == "USD" else tasa
+    simbolo = "USD" if moneda == "USD" else "Bs."
+    datos = [["Código", "Descripción", "Cant.", "Precio unit.", "Desc. % / importe", "Neto"]]
     for item in venta["items"]:
+        rebaja = float(item.get("descuento_importe", 0)) * factor
+        neto = float(item.get("total_linea", item["subtotal"])) * factor
         datos.append([item["codigo"], item["producto"], str(item["cantidad"]),
-                      f"USD {item['precio_unitario']:,.2f}", f"USD {item['subtotal']:,.2f}"])
-    tabla = Table(datos, repeatRows=1, colWidths=[27*mm, 72*mm, 20*mm, 32*mm, 32*mm])
+                      f"{simbolo} {item['precio_unitario'] * factor:,.2f}",
+                      f"{item.get('descuento_porcentaje', 0):.1f}% / {simbolo} {rebaja:,.2f}",
+                      f"{simbolo} {neto:,.2f}"])
+    tabla = Table(datos, repeatRows=1, colWidths=[22*mm, 49*mm, 13*mm, 27*mm, 38*mm, 30*mm])
     tabla.setStyle(TableStyle([
         ("BACKGROUND",(0,0),(-1,0),colors.HexColor("#17243A")), ("TEXTCOLOR",(0,0),(-1,0),colors.white),
         ("FONTNAME",(0,0),(-1,0),"Helvetica-Bold"), ("GRID",(0,0),(-1,-1),.4,colors.HexColor("#DCE5F2")),
@@ -251,9 +259,11 @@ def generar_nota_entrega_pdf(venta, destino):
         ("ALIGN",(2,1),(-1,-1),"RIGHT"), ("FONTSIZE",(0,0),(-1,-1),8),
         ("TOPPADDING",(0,0),(-1,-1),8), ("BOTTOMPADDING",(0,0),(-1,-1),8)]))
     story += [tabla, Spacer(1, 8*mm)]
-    resumen = [["Subtotal", f"USD {venta['subtotal']:,.2f}"],
-               ["Descuento aplicado", f"-USD {venta['descuento']:,.2f}"],
-               ["TOTAL", f"USD {venta['total']:,.2f}"]]
+    resumen = [["Subtotal", f"{simbolo} {venta['subtotal'] * factor:,.2f}"],
+               ["Descuentos por producto", f"-{simbolo} {venta['descuento'] * factor:,.2f}"],
+               ["TOTAL", f"{simbolo} {venta['total'] * factor:,.2f}"]]
+    if moneda == "BS":
+        resumen.insert(0, ["Tasa de cambio", f"1 USD = {tasa:,.4f} Bs."])
     totales = Table(resumen, colWidths=[42*mm, 35*mm], hAlign="RIGHT")
     totales.setStyle(TableStyle([
         ("ALIGN",(1,0),(1,-1),"RIGHT"), ("FONTNAME",(0,0),(-1,-1),"Helvetica"),
