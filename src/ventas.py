@@ -28,13 +28,31 @@ def _conexion():
         metodo_pago TEXT NOT NULL, subtotal REAL NOT NULL,
         descuento REAL NOT NULL DEFAULT 0, total REAL NOT NULL,
         estado TEXT NOT NULL DEFAULT 'Emitida', creada_en TEXT NOT NULL,
-        anulada_en TEXT)""")
+        anulada_en TEXT,
+        moneda TEXT NOT NULL DEFAULT 'USD',
+        tasa_cambio REAL NOT NULL DEFAULT 1)""")
+    columnas_ventas = {row["name"] for row in conn.execute("PRAGMA table_info(ventas)")}
+    if "moneda" not in columnas_ventas:
+        conn.execute("ALTER TABLE ventas ADD COLUMN moneda TEXT NOT NULL DEFAULT 'USD'")
+    if "tasa_cambio" not in columnas_ventas:
+        conn.execute("ALTER TABLE ventas ADD COLUMN tasa_cambio REAL NOT NULL DEFAULT 1")
     conn.execute("""CREATE TABLE IF NOT EXISTS venta_detalles (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         venta_id INTEGER NOT NULL REFERENCES ventas(id),
         codigo TEXT NOT NULL, producto TEXT NOT NULL,
         cantidad INTEGER NOT NULL CHECK(cantidad > 0),
-        precio_unitario REAL NOT NULL, subtotal REAL NOT NULL)""")
+        precio_unitario REAL NOT NULL, subtotal REAL NOT NULL,
+        descuento_porcentaje REAL NOT NULL DEFAULT 0,
+        descuento_importe REAL NOT NULL DEFAULT 0,
+        total_linea REAL NOT NULL DEFAULT 0)""")
+    columnas_detalle = {row["name"] for row in conn.execute("PRAGMA table_info(venta_detalles)")}
+    for nombre, definicion in {
+        "descuento_porcentaje": "REAL NOT NULL DEFAULT 0",
+        "descuento_importe": "REAL NOT NULL DEFAULT 0",
+        "total_linea": "REAL NOT NULL DEFAULT 0",
+    }.items():
+        if nombre not in columnas_detalle:
+            conn.execute(f"ALTER TABLE venta_detalles ADD COLUMN {nombre} {definicion}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ventas_origen_fecha ON ventas(origen, creada_en)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_venta_detalles_venta ON venta_detalles(venta_id)")
     conn.commit()
@@ -51,7 +69,7 @@ def _dinero(valor, campo):
     return numero
 
 
-def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", descuento=0):
+def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", moneda="USD", tasa_cambio=1, descuento=0):
     """Registra una nota de entrega y sus salidas de stock en una sola transacción."""
     origen = str(Path(origen).resolve())
     metodo_pago = str(metodo_pago or "").strip()
@@ -59,6 +77,14 @@ def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", de
         raise ValueError("Selecciona un método de pago.")
     if not items:
         raise ValueError("Agrega al menos un producto a la venta.")
+    moneda = str(moneda or "USD").upper()
+    if moneda not in ("USD", "BS"):
+        raise ValueError("La modalidad debe ser USD o BS.")
+    tasa_cambio = _dinero(tasa_cambio, "La tasa de cambio")
+    if tasa_cambio <= 0:
+        raise ValueError("La tasa de cambio debe ser mayor que cero.")
+    if moneda == "BS" and _dinero(descuento, "El descuento") > 0:
+        raise ValueError("Los descuentos solo están disponibles en modalidad divisas (USD).")
     catalogo = {str(p.get("codigo")): p for p in productos}
     cantidades = {}
     for item in items:
@@ -88,28 +114,40 @@ def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", de
             if cantidad > disponible:
                 raise ValueError(f"Stock insuficiente para {producto.get('nombre', codigo)}. Disponible: {disponible}.")
             precio = _dinero(producto.get("precio_venta", 0), "El precio de venta")
-            total_linea = round(precio * cantidad, 2)
-            subtotal += total_linea
+            base_linea = round(precio * cantidad, 2)
+            porcentaje = _dinero(item.get("descuento_porcentaje", 0), "El descuento del producto")
+            if porcentaje > 100:
+                raise ValueError("El descuento por producto no puede superar el 100%.")
+            if moneda == "BS" and porcentaje > 0:
+                raise ValueError("Los descuentos por producto solo están disponibles en modalidad divisas (USD).")
+            descuento_linea = round(base_linea * porcentaje / 100, 2)
+            total_linea = round(base_linea - descuento_linea, 2)
+            subtotal += base_linea
             lineas.append({"codigo": codigo, "producto": str(producto.get("nombre") or codigo),
-                           "cantidad": cantidad, "precio_unitario": precio, "subtotal": total_linea})
+                           "cantidad": cantidad, "precio_unitario": precio, "subtotal": base_linea,
+                           "descuento_porcentaje": porcentaje, "descuento_importe": descuento_linea,
+                           "total_linea": total_linea})
         subtotal = round(subtotal, 2)
-        descuento = _dinero(descuento, "El descuento")
-        if descuento > subtotal:
-            raise ValueError("El descuento no puede superar el subtotal.")
-        total = round(subtotal - descuento, 2)
+        if _dinero(descuento, "El descuento") > 0:
+            raise ValueError("El descuento global fue retirado. Aplica el descuento a cada producto.")
+        descuento_total = round(sum(x["descuento_importe"] for x in lineas), 2)
+        total = round(sum(x["total_linea"] for x in lineas), 2)
         cursor = conn.execute("""INSERT INTO ventas
-            (origen,cliente,metodo_pago,subtotal,descuento,total,estado,creada_en)
-            VALUES(?,?,?,?,?,?, 'Emitida', ?)""",
-            (origen, str(cliente or "").strip(), metodo_pago, subtotal, descuento, total, ahora))
+            (origen,cliente,metodo_pago,subtotal,descuento,total,estado,creada_en,moneda,tasa_cambio)
+            VALUES(?,?,?,?,?,?, 'Emitida', ?, ?, ?)""",
+            (origen, str(cliente or "").strip(), metodo_pago, subtotal, descuento_total, total,
+             ahora, moneda, tasa_cambio))
         venta_id = cursor.lastrowid
         numero = f"NDE-{datetime.now():%Y%m%d}-{venta_id:06d}"
         conn.execute("UPDATE ventas SET numero=? WHERE id=?", (numero, venta_id))
         for linea in lineas:
             conn.execute("""INSERT INTO venta_detalles
-                (venta_id,codigo,producto,cantidad,precio_unitario,subtotal)
-                VALUES(?,?,?,?,?,?)""",
+                (venta_id,codigo,producto,cantidad,precio_unitario,subtotal,
+                 descuento_porcentaje,descuento_importe,total_linea)
+                VALUES(?,?,?,?,?,?,?,?,?)""",
                 (venta_id, linea["codigo"], linea["producto"], linea["cantidad"],
-                 linea["precio_unitario"], linea["subtotal"]))
+                 linea["precio_unitario"], linea["subtotal"], linea["descuento_porcentaje"],
+                 linea["descuento_importe"], linea["total_linea"]))
             conn.execute("""INSERT INTO movimientos
                 (origen,codigo,producto,tipo,cantidad,motivo,fecha)
                 VALUES(?,?,?,'Salida',?,?,?)""",
