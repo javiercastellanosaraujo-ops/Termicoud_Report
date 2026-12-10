@@ -208,7 +208,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         refrescar_carrito()
 
     def ruta_factura(venta):
-        carpeta = Path(__file__).resolve().parent.parent / "reports" / "facturas"
+        carpeta = Path(__file__).resolve().parent.parent / "reports" / "notas_entrega"
         carpeta.mkdir(parents=True, exist_ok=True)
         return carpeta / f"{venta['numero']}.pdf"
 
@@ -223,7 +223,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         try:
             venta = crear_venta(ruta, cargar_productos(), list(carrito.values()),
                                 cliente=cliente.get(), metodo_pago=pago.get(), descuento=rebaja)
-            archivo = generar_factura_pdf(venta, ruta_factura(venta))
+            archivo = generar_nota_entrega_pdf(venta, ruta_factura(venta))
             carrito.clear()
             cliente.delete(0, "end")
             descuento.delete(0, "end")
@@ -285,7 +285,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         def seleccionada():
             ids = tabla.selection()
             if not ids:
-                messagebox.showinfo("Historial", "Selecciona una factura.", parent=historial)
+                messagebox.showinfo("Historial", "Selecciona una nota de entrega.", parent=historial)
                 return None
             return obtener_venta_detalle(int(ids[0]))
 
@@ -294,8 +294,8 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             if not venta:
                 return
             destino = ruta_factura(venta)
-            generar_factura_pdf(venta, destino)
-            messagebox.showinfo("Nota de entrega PDF", f"Factura guardada en:\n{destino}", parent=historial)
+            generar_nota_entrega_pdf(venta, destino)
+            messagebox.showinfo("Nota de entrega PDF", f"Nota de entrega guardada en:\n{destino}", parent=historial)
 
         def anular_seleccionada():
             venta = seleccionada()
