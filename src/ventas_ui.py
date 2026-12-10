@@ -99,7 +99,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
 
     pie = tk.Frame(ventana, bg=blanco, padx=18, pady=12,
                    highlightthickness=1, highlightbackground=borde)
-    pie.pack(fill="x", padx=22, pady=(0, 16))
+    pie.pack(side="bottom", fill="x", padx=22, pady=(0, 12))
     tk.Label(pie, text="Descuento aplicado (USD)", bg=blanco, fg=gris,
              font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
     descuento = tk.Entry(pie, width=13, font=("Segoe UI", 10), relief="solid", bd=1)
@@ -223,7 +223,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         try:
             venta = crear_venta(ruta, cargar_productos(), list(carrito.values()),
                                 cliente=cliente.get(), metodo_pago=pago.get(), descuento=rebaja)
-            archivo = generar_nota_entrega_pdf(venta, ruta_factura(venta))
+            archivo = generar_nota_entrega_pdf(venta, ruta_nota_entrega(venta))
             carrito.clear()
             cliente.delete(0, "end")
             descuento.delete(0, "end")
@@ -293,9 +293,9 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             venta = seleccionada()
             if not venta:
                 return
-            destino = ruta_factura(venta)
+            destino = ruta_nota_entrega(venta)
             generar_nota_entrega_pdf(venta, destino)
-            messagebox.showinfo("Nota de entrega PDF", f"Nota de entrega guardada en:\n{destino}", parent=historial)
+            messagebox.showinfo("Nota de entrega PDF", f"Documento guardado en:\n{destino}", parent=historial)
 
         def anular_seleccionada():
             venta = seleccionada()
