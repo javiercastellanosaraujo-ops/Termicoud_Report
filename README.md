@@ -96,3 +96,11 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 - El precio sugerido considera costo, gasto adicional unitario, comisión y margen neto objetivo.
 - Exporta los parámetros y resultados de ambos enfoques a Excel (Resumen, Productos y Categorías) y PDF.
 - Incluye validación de importes no negativos y del margen objetivo (0% a menos de 100%).
+
+
+## Versión ejecutable para Windows
+- El flujo `.github/workflows/build-windows.yml` compila una versión portable de escritorio con PyInstaller en Windows.
+- El paquete se genera como `TermicoudAutoReport-Windows.zip` e incluye el ejecutable, una plantilla vacía `data/inventario.xlsx` y carpetas locales para datos y reportes.
+- No se incluye el inventario real del desarrollador ni sus bases SQLite.
+- Para compartir: descargar el artefacto `TermicoudAutoReport-Windows` desde la ejecución de GitHub Actions, extraer el ZIP completo y ejecutar `TermicoudAutoReport.exe`. No mover el EXE fuera de su carpeta.
+- Cada usuario debe seleccionar su propio archivo Excel desde el botón **Seleccionar Excel**. Mantener la carpeta completa para conservar las bases SQLite y reportes locales.
