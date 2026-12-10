@@ -13,3 +13,8 @@ data/alertas.db-wal
 data/movimientos.db
 data/movimientos.db-shm
 data/movimientos.db-wal
+
+# Configuración local de inteligencia
+data/inteligencia.db
+data/inteligencia.db-shm
+data/inteligencia.db-wal
