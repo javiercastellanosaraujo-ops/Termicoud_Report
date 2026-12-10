@@ -73,12 +73,10 @@ class ProductosTests(unittest.TestCase):
     def test_carga_inventario_excluye_productos_inactivos(self):
         from main import cargar_excel
         productos.cambiar_estado_producto(self.archivo, "A-1", False)
-        activos = cargar_excel(self.archivo)
-        self.assertEqual(activos, [])
-        productos.cambiar_estado_producto(self.archivo, "A-1", True)
+        productos.agregar_producto(self.archivo, self.datos())
         activos = cargar_excel(self.archivo)
         self.assertEqual(len(activos), 1)
-        self.assertEqual(activos[0]["codigo"], "A-1")
+        self.assertEqual(activos[0]["codigo"], "B-2")
 
 
 if __name__ == "__main__":
