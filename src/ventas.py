@@ -158,7 +158,7 @@ def listar_ventas(origen, fecha_desde=None, fecha_hasta=None, limite=1000):
 
 
 def anular_venta(venta_id):
-    """Anula una factura emitida y repone el stock una sola vez."""
+    """Anula una nota de entrega emitida y repone el stock una sola vez."""
     conn = _conexion()
     try:
         conn.execute("BEGIN IMMEDIATE")
