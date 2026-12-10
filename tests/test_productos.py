@@ -86,7 +86,8 @@ class ProductosTests(unittest.TestCase):
         ws.cell(2, 9).value = "Inactivo"
         wb.save(self.archivo)
         wb.close()
-        self.assertEqual(cargar_excel(self.archivo), [])
+        with self.assertRaisesRegex(ValueError, "no contiene productos"):
+            cargar_excel(self.archivo)
 
 
 if __name__ == "__main__":
