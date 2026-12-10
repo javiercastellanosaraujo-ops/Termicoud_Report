@@ -1,10 +1,10 @@
-"""Interfaz de punto de venta e historial de facturas para Termicoud AutoReport."""
+"""Interfaz de ventas, notas de entrega e historial para Termicoud AutoReport."""
 import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
 from pathlib import Path
 
-from ventas import crear_venta, listar_ventas, obtener_venta_detalle, anular_venta, generar_factura_pdf
+from ventas import crear_venta, listar_ventas, obtener_venta_detalle, anular_venta, generar_nota_entrega_pdf
 
 
 def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
@@ -14,7 +14,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     carrito = {}
 
     ventana = tk.Toplevel(parent)
-    ventana.title("Ventas y facturación | Termicoud AutoReport")
+    ventana.title("Ventas y notas de entrega | Termicoud AutoReport")
     ventana.geometry("1180x760")
     ventana.minsize(980, 620)
     ventana.configure(bg=fondo)
@@ -23,9 +23,9 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     cabecera.pack(fill="x", padx=24, pady=(17, 12))
     tk.Label(cabecera, text="OPERACIONES COMERCIALES / PUNTO DE VENTA",
              font=("Segoe UI", 8, "bold"), fg=azul, bg=fondo).pack(anchor="w")
-    tk.Label(cabecera, text="Ventas y facturación", font=("Segoe UI", 23, "bold"),
+    tk.Label(cabecera, text="Ventas y notas de entrega", font=("Segoe UI", 23, "bold"),
              fg=texto, bg=fondo).pack(anchor="w")
-    tk.Label(cabecera, text="Registra ventas, descuenta existencias y emite facturas PDF.",
+    tk.Label(cabecera, text="Registra ventas, descuenta existencias y genera notas de entrega PDF.",
              font=("Segoe UI", 9), fg=gris, bg=fondo).pack(anchor="w")
 
     datos_frame = tk.Frame(ventana, bg=blanco, padx=14, pady=11,
@@ -100,17 +100,25 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
     pie = tk.Frame(ventana, bg=blanco, padx=18, pady=12,
                    highlightthickness=1, highlightbackground=borde)
     pie.pack(fill="x", padx=22, pady=(0, 16))
-    tk.Label(pie, text="Descuento (USD)", bg=blanco, fg=gris,
+    tk.Label(pie, text="Descuento aplicado (USD)", bg=blanco, fg=gris,
              font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
-    descuento = tk.Entry(pie, width=12, font=("Segoe UI", 10), relief="solid", bd=1)
-    descuento.insert(0, "0")
-    descuento.grid(row=1, column=0, sticky="w", ipady=4)
-    total_label = tk.Label(pie, text="Subtotal: USD 0.00   |   Total: USD 0.00",
-                           bg=blanco, fg=texto, font=("Segoe UI", 13, "bold"))
-    total_label.grid(row=0, column=1, rowspan=2, padx=20)
-    tk.Button(pie, text="Historial de ventas", command=lambda: abrir_historial(),
+    descuento = tk.Entry(pie, width=13, font=("Segoe UI", 10), relief="solid", bd=1)
+    descuento.insert(0, "0.00")
+    descuento.grid(row=1, column=0, sticky="w", ipady=5)
+    resumen = tk.Frame(pie, bg=blanco)
+    resumen.grid(row=0, column=1, rowspan=2, padx=24, sticky="e")
+    subtotal_label = tk.Label(resumen, text="Subtotal: USD 0.00", bg=blanco, fg=gris,
+                              font=("Segoe UI", 9))
+    subtotal_label.pack(anchor="e")
+    descuento_label = tk.Label(resumen, text="Descuento: -USD 0.00", bg=blanco, fg=rojo,
+                               font=("Segoe UI", 9, "bold"))
+    descuento_label.pack(anchor="e")
+    total_label = tk.Label(resumen, text="TOTAL: USD 0.00", bg=blanco, fg=azul,
+                           font=("Segoe UI", 15, "bold"))
+    total_label.pack(anchor="e", pady=(2, 0))
+    tk.Button(pie, text="Historial de notas", command=lambda: abrir_historial(),
               bg="#EAF1FF", fg=azul, relief="flat", padx=13, pady=10).grid(row=0, column=2, rowspan=2, padx=5)
-    tk.Button(pie, text="Registrar venta y emitir factura", command=lambda: confirmar_venta(),
+    tk.Button(pie, text="Registrar nota y generar PDF", command=lambda: confirmar_venta(),
               bg=azul, fg=blanco, relief="flat", padx=16, pady=10,
               font=("Segoe UI", 9, "bold")).grid(row=0, column=3, rowspan=2, padx=5)
     pie.grid_columnconfigure(1, weight=1)
@@ -148,7 +156,9 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         except ValueError:
             rebaja = 0
         total = max(0, subtotal - rebaja)
-        total_label.config(text=f"Subtotal: {moneda(subtotal)}   |   Total: {moneda(total)}")
+        subtotal_label.config(text=f"Subtotal: {moneda(subtotal)}")
+        descuento_label.config(text=f"Descuento aplicado: -{moneda(rebaja)}")
+        total_label.config(text=f"TOTAL: {moneda(total)}")
         return subtotal, rebaja, total
 
     def refrescar_carrito():
@@ -221,21 +231,21 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             refrescar_carrito()
             cargar_catalogo()
             al_actualizar()
-            messagebox.showinfo("Venta registrada",
-                f"Factura: {venta['numero']}\nTotal: {moneda(venta['total'])}\n\nPDF guardado en:\n{archivo}",
+            messagebox.showinfo("Nota de entrega registrada",
+                f"Nota de entrega: {venta['numero']}\nTotal: {moneda(venta['total'])}\n\nDocumento PDF guardado en:\n{archivo}",
                 parent=ventana)
         except Exception as error:
-            messagebox.showerror("No se pudo registrar la venta", str(error), parent=ventana)
+            messagebox.showerror("No se pudo registrar la nota de entrega", str(error), parent=ventana)
 
     def abrir_historial():
         historial = tk.Toplevel(ventana)
-        historial.title("Historial de ventas | Termicoud AutoReport")
+        historial.title("Historial de notas de entrega | Termicoud AutoReport")
         historial.geometry("1040x650")
         historial.minsize(850, 520)
         historial.configure(bg=fondo)
-        tk.Label(historial, text="HISTORIAL / FACTURACIÓN", bg=fondo, fg=azul,
+        tk.Label(historial, text="HISTORIAL / NOTAS DE ENTREGA", bg=fondo, fg=azul,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=22, pady=(18, 4))
-        tk.Label(historial, text="Ventas registradas", bg=fondo, fg=texto,
+        tk.Label(historial, text="Notas de entrega registradas", bg=fondo, fg=texto,
                  font=("Segoe UI", 21, "bold")).pack(anchor="w", padx=22)
         filtros = tk.Frame(historial, bg=blanco, padx=12, pady=10)
         filtros.pack(fill="x", padx=20, pady=12)
@@ -248,10 +258,10 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         tabla = ttk.Treeview(historial,
             columns=("numero", "fecha", "cliente", "pago", "total", "estado"),
             show="headings", height=8)
-        for col, title, width in [("numero", "Factura", 180), ("fecha", "Fecha", 150),
+        for col, title, width in [("numero", "Nota", 180), ("fecha", "Fecha", 150),
                                   ("cliente", "Cliente", 180), ("pago", "Pago", 110),
                                   ("total", "Total", 110), ("estado", "Estado", 90)]:
-            tabla.heading(col, text=title)
+            tabla.heading(col, text=title.replace("Factura", "Nota"))
             tabla.column(col, width=width, minwidth=65, anchor="center" if col != "cliente" else "w")
         # Reservar el pie de acciones antes de expandir la tabla evita que
         # los botones queden fuera de la ventana en pantallas con poca altura.
@@ -285,17 +295,17 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
                 return
             destino = ruta_factura(venta)
             generar_factura_pdf(venta, destino)
-            messagebox.showinfo("Factura PDF", f"Factura guardada en:\n{destino}", parent=historial)
+            messagebox.showinfo("Nota de entrega PDF", f"Factura guardada en:\n{destino}", parent=historial)
 
         def anular_seleccionada():
             venta = seleccionada()
             if not venta:
                 return
             if venta["estado"] != "Emitida":
-                messagebox.showinfo("Anulación", "La factura ya está anulada.", parent=historial)
+                messagebox.showinfo("Anulación", "La nota ya está anulada.", parent=historial)
                 return
             if not messagebox.askyesno("Confirmar anulación",
-                    f"¿Anular {venta['numero']}? Se registrará una entrada de reverso al inventario.",
+                    f"¿Anular la nota {venta['numero']}? Se registrará una entrada de reverso al inventario.",
                     parent=historial):
                 return
             try:
@@ -303,17 +313,17 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
                 refrescar_historial()
                 cargar_catalogo()
                 al_actualizar()
-                messagebox.showinfo("Factura anulada",
-                    "La factura quedó anulada y las unidades fueron reintegradas al inventario.",
+                messagebox.showinfo("Nota de entrega anulada",
+                    "La nota de entrega quedó anulada y las unidades fueron reintegradas al inventario.",
                     parent=historial)
             except Exception as error:
                 messagebox.showerror("No se pudo anular", str(error), parent=historial)
 
         tk.Button(filtros, text="Aplicar filtros", command=refrescar_historial,
                   bg=azul, fg=blanco, relief="flat", padx=12, pady=6).grid(row=1, column=2)
-        tk.Button(pie_hist, text="Volver a generar PDF", command=abrir_pdf_seleccionado,
+        tk.Button(pie_hist, text="Abrir / regenerar PDF", command=abrir_pdf_seleccionado,
                   bg="#EAF1FF", fg=azul, relief="flat", padx=12, pady=8).pack(side="left")
-        tk.Button(pie_hist, text="Anular factura", command=anular_seleccionada,
+        tk.Button(pie_hist, text="Anular nota", command=anular_seleccionada,
                   bg="#FFF1F0", fg=rojo, relief="flat", padx=12, pady=8).pack(side="left", padx=8)
         tk.Button(pie_hist, text="Actualizar", command=refrescar_historial,
                   bg="#EAF1FF", fg=azul, relief="flat", padx=12, pady=8).pack(side="right")
