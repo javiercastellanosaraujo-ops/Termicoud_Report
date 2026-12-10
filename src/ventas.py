@@ -1,4 +1,4 @@
-"""Ventas, facturación y reversos integrados con el libro de movimientos SQLite."""
+"""Ventas, notas de entrega y reversos integrados con el libro de movimientos SQLite."""
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -52,7 +52,7 @@ def _dinero(valor, campo):
 
 
 def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", descuento=0):
-    """Registra una venta y sus salidas de stock en una sola transacción."""
+    """Registra una nota de entrega y sus salidas de stock en una sola transacción."""
     origen = str(Path(origen).resolve())
     metodo_pago = str(metodo_pago or "").strip()
     if not metodo_pago:
@@ -102,7 +102,7 @@ def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", de
             VALUES(?,?,?,?,?,?, 'Emitida', ?)""",
             (origen, str(cliente or "").strip(), metodo_pago, subtotal, descuento, total, ahora))
         venta_id = cursor.lastrowid
-        numero = f"FAC-{datetime.now():%Y%m%d}-{venta_id:06d}"
+        numero = f"NDE-{datetime.now():%Y%m%d}-{venta_id:06d}"
         conn.execute("UPDATE ventas SET numero=? WHERE id=?", (numero, venta_id))
         for linea in lineas:
             conn.execute("""INSERT INTO venta_detalles
@@ -113,7 +113,7 @@ def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", de
             conn.execute("""INSERT INTO movimientos
                 (origen,codigo,producto,tipo,cantidad,motivo,fecha)
                 VALUES(?,?,?,'Salida',?,?,?)""",
-                (origen, linea["codigo"], linea["producto"], linea["cantidad"], f"Venta {numero}", ahora))
+                (origen, linea["codigo"], linea["producto"], linea["cantidad"], f"Nota de entrega {numero}", ahora))
         conn.commit()
         return obtener_venta_detalle(venta_id, conn=conn)
     except Exception:
@@ -129,7 +129,7 @@ def obtener_venta_detalle(venta_id, conn=None):
     try:
         venta = conn.execute("SELECT * FROM ventas WHERE id=?", (int(venta_id),)).fetchone()
         if not venta:
-            raise ValueError("No se encontró la factura solicitada.")
+            raise ValueError("No se encontró la nota de entrega solicitada.")
         resultado = dict(venta)
         resultado["items"] = [dict(r) for r in conn.execute(
             "SELECT * FROM venta_detalles WHERE venta_id=? ORDER BY id", (int(venta_id),)).fetchall()]
@@ -164,9 +164,9 @@ def anular_venta(venta_id):
         conn.execute("BEGIN IMMEDIATE")
         venta = conn.execute("SELECT * FROM ventas WHERE id=?", (int(venta_id),)).fetchone()
         if not venta:
-            raise ValueError("No se encontró la factura.")
+            raise ValueError("No se encontró la nota de entrega.")
         if venta["estado"] != "Emitida":
-            raise ValueError("Esta factura ya está anulada.")
+            raise ValueError("Esta nota de entrega ya está anulada.")
         ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         detalles = conn.execute("SELECT * FROM venta_detalles WHERE venta_id=?", (int(venta_id),)).fetchall()
         for item in detalles:
@@ -186,8 +186,8 @@ def anular_venta(venta_id):
         conn.close()
 
 
-def generar_factura_pdf(venta, destino):
-    """Emite una factura PDF con importes y datos guardados al momento de la venta."""
+def generar_nota_entrega_pdf(venta, destino):
+    """Emite una nota de entrega PDF con importes y datos guardados al momento de la venta."""
     destino = Path(destino)
     destino.parent.mkdir(parents=True, exist_ok=True)
     styles = getSampleStyleSheet()
@@ -197,7 +197,7 @@ def generar_factura_pdf(venta, destino):
                             leftMargin=18*mm, topMargin=18*mm, bottomMargin=18*mm)
     story = [
         Paragraph("<font color='#2563EB'><b>TERMICOUD</b></font> <b>AUTOREPORT</b>", styles["Heading2"]),
-        Paragraph("FACTURA DE VENTA", styles["Title"]),
+        Paragraph("NOTA DE ENTREGA", styles["Title"]),
         Paragraph(f"<b>Número:</b> {venta['numero']} &nbsp;&nbsp; <b>Fecha:</b> {venta['creada_en']}", styles["Normal"]),
         Paragraph(f"<b>Cliente:</b> {venta.get('cliente') or 'Consumidor final'} &nbsp;&nbsp; <b>Pago:</b> {venta['metodo_pago']}", styles["Normal"]),
         Paragraph(f"<b>Estado:</b> {venta['estado']}", styles["Normal"]), Spacer(1, 10*mm)]
@@ -214,7 +214,7 @@ def generar_factura_pdf(venta, destino):
         ("TOPPADDING",(0,0),(-1,-1),8), ("BOTTOMPADDING",(0,0),(-1,-1),8)]))
     story += [tabla, Spacer(1, 8*mm)]
     resumen = [["Subtotal", f"USD {venta['subtotal']:,.2f}"],
-               ["Descuento", f"-USD {venta['descuento']:,.2f}"],
+               ["Descuento aplicado", f"-USD {venta['descuento']:,.2f}"],
                ["TOTAL", f"USD {venta['total']:,.2f}"]]
     totales = Table(resumen, colWidths=[42*mm, 35*mm], hAlign="RIGHT")
     totales.setStyle(TableStyle([
@@ -223,6 +223,10 @@ def generar_factura_pdf(venta, destino):
         ("TEXTCOLOR",(0,2),(-1,2),colors.HexColor("#2563EB")),
         ("LINEABOVE",(0,2),(-1,2),1,colors.HexColor("#2563EB")),
         ("TOPPADDING",(0,0),(-1,-1),5), ("BOTTOMPADDING",(0,0),(-1,-1),5)]))
-    story += [totales, Spacer(1, 12*mm), Paragraph("Gracias por su compra.", styles["TCMuted"])]
+    story += [totales, Spacer(1, 18*mm), Paragraph("ENTREGA", styles["Heading3"]), Spacer(1, 12*mm), Paragraph("______________________________        ______________________________", styles["Normal"]), Paragraph("Firma quien entrega                              Firma quien recibe", styles["TCMuted"]), Spacer(1, 10*mm), Paragraph("Documento de control interno de mercancía. No constituye factura fiscal.", styles["TCMuted"])]
     doc.build(story)
     return destino
+
+
+# Alias temporal para compatibilidad con integraciones anteriores.
+generar_factura_pdf = generar_nota_entrega_pdf
