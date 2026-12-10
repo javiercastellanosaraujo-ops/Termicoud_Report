@@ -7,6 +7,10 @@ from datetime import datetime
 
 from main import cargar_inventario, cargar_excel, calcular_metricas, generar_pdf
 from alertas import sincronizar_alertas, listar_alertas, obtener_resumen, marcar_atendida, obtener_alerta
+from inteligencia import (
+    obtener_configuracion, guardar_configuracion, calcular_predicciones,
+    exportar_reporte_inteligencia, exportar_reporte_inteligencia_pdf
+)
 
 
 # ---------------- CONFIGURACIÓN ----------------
@@ -1210,6 +1214,142 @@ def abrir_alertas_inteligentes():
         tk.Button(botones, text="Guardar y marcar atendida", command=guardar,
                   font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
                   relief="flat", padx=15, pady=8, cursor="hand2").pack(side="right", padx=(0, 8))
+
+    def abrir_configuracion_alertas():
+        config = obtener_configuracion()
+        dialogo_config = tk.Toplevel(panel)
+        dialogo_config.title("Configuración de inteligencia")
+        dialogo_config.transient(panel)
+        dialogo_config.grab_set()
+        dialogo_config.geometry("480x430")
+        dialogo_config.configure(bg=FONDO)
+        tk.Label(dialogo_config, text="CONFIGURACIÓN DE ALERTAS",
+                 font=("Segoe UI", 9, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w", padx=22, pady=(20, 5))
+        tk.Label(dialogo_config, text="Activa las reglas y ajusta el horizonte del pronóstico.",
+                 font=("Segoe UI", 10), fg=GRIS, bg=FONDO).pack(anchor="w", padx=22, pady=(0, 14))
+        cuerpo_config = tk.Frame(dialogo_config, bg=BLANCO, padx=18, pady=16)
+        cuerpo_config.pack(fill="both", expand=True, padx=20)
+        variables = {}
+        for clave, texto in [
+            ("alerta_agotado", "Alertar cuando un producto esté agotado"),
+            ("alerta_stock_bajo", "Alertar cuando alcance el stock mínimo"),
+            ("alerta_margen_negativo", "Alertar cuando la venta sea inferior al costo")
+        ]:
+            variables[clave] = tk.BooleanVar(value=config[clave])
+            tk.Checkbutton(cuerpo_config, text=texto, variable=variables[clave],
+                           bg=BLANCO, fg=TEXTO, activebackground=BLANCO,
+                           font=("Segoe UI", 9), anchor="w").pack(fill="x", pady=5)
+        tk.Frame(cuerpo_config, bg=BORDE, height=1).pack(fill="x", pady=12)
+        tk.Label(cuerpo_config, text="Días para analizar movimientos", bg=BLANCO,
+                 fg=GRIS, font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        dias_analisis = tk.Spinbox(cuerpo_config, from_=1, to=365, width=8)
+        dias_analisis.delete(0, "end")
+        dias_analisis.insert(0, str(config["dias_analisis"]))
+        dias_analisis.pack(anchor="w", pady=(4, 10))
+        tk.Label(cuerpo_config, text="Días de cobertura objetivo", bg=BLANCO,
+                 fg=GRIS, font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        dias_cobertura = tk.Spinbox(cuerpo_config, from_=1, to=365, width=8)
+        dias_cobertura.delete(0, "end")
+        dias_cobertura.insert(0, str(config["dias_cobertura"]))
+        dias_cobertura.pack(anchor="w", pady=(4, 0))
+
+        def guardar_config():
+            nuevo = {clave: variable.get() for clave, variable in variables.items()}
+            try:
+                nuevo["dias_analisis"] = int(dias_analisis.get())
+                nuevo["dias_cobertura"] = int(dias_cobertura.get())
+                guardar_configuracion(nuevo)
+            except ValueError as error:
+                messagebox.showwarning("Configuración inválida", str(error), parent=dialogo_config)
+                return
+            dialogo_config.destroy()
+            actualizar()
+            messagebox.showinfo("Configuración guardada",
+                                "Las reglas y parámetros quedaron guardados localmente.",
+                                parent=panel)
+
+        tk.Button(dialogo_config, text="Guardar configuración", command=guardar_config,
+                  font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
+                  relief="flat", padx=16, pady=9).pack(anchor="e", padx=20, pady=14)
+
+    def obtener_predicciones_actuales():
+        inventario_actual = cargar_productos_con_movimientos()
+        origen = str(archivo_seleccionado.resolve())
+        movimientos_actuales = listar_movimientos(origen, "Salida", 100000)
+        return calcular_predicciones(inventario_actual, origen, movimientos_actuales)
+
+    def abrir_pronostico():
+        try:
+            predicciones = obtener_predicciones_actuales()
+        except Exception as error:
+            messagebox.showerror("Pronóstico de inventario", str(error), parent=panel)
+            return
+        ventana_pronostico = tk.Toplevel(panel)
+        ventana_pronostico.title("Pronóstico de agotamiento | Termicoud")
+        ventana_pronostico.geometry("980x600")
+        ventana_pronostico.configure(bg=FONDO)
+        tk.Label(ventana_pronostico, text="PRONÓSTICO DE CONSUMO Y REPOSICIÓN",
+                 font=("Segoe UI", 9, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w", padx=20, pady=(18, 4))
+        tk.Label(ventana_pronostico,
+                 text="Estimación basada en las salidas registradas en el período configurado. No es una garantía de demanda futura.",
+                 font=("Segoe UI", 9), fg=GRIS, bg=FONDO).pack(anchor="w", padx=20, pady=(0, 12))
+        marco_pred = tk.Frame(ventana_pronostico, bg=BLANCO, padx=12, pady=12)
+        marco_pred.pack(fill="both", expand=True, padx=18, pady=(0, 18))
+        cols = ("codigo", "producto", "stock", "salidas", "promedio", "dias", "reposicion", "estado")
+        tabla_pred = ttk.Treeview(marco_pred, columns=cols, show="headings")
+        titulos_pred = ("Código", "Producto", "Stock", "Salidas", "Consumo/día", "Días estimados", "Reposición", "Estado")
+        anchos_pred = (95, 190, 65, 70, 95, 100, 95, 145)
+        for col, titulo, ancho in zip(cols, titulos_pred, anchos_pred):
+            tabla_pred.heading(col, text=titulo)
+            tabla_pred.column(col, width=ancho, minwidth=55, anchor="center")
+        scroll_pred = ttk.Scrollbar(marco_pred, orient="vertical", command=tabla_pred.yview)
+        tabla_pred.configure(yscrollcommand=scroll_pred.set)
+        tabla_pred.pack(side="left", fill="both", expand=True)
+        scroll_pred.pack(side="right", fill="y")
+        for item in predicciones:
+            dias = f'{item["dias_restantes"]:.1f}' if item["dias_restantes"] is not None else "Sin datos"
+            tabla_pred.insert("", "end", values=(item["codigo"], item["producto"], item["stock"],
+                item["salidas_periodo"], item["consumo_diario"], dias,
+                item["reposicion_sugerida"], item["estado"]))
+        if not predicciones:
+            tabla_pred.insert("", "end", values=("", "No hay productos para analizar", "", "", "", "", "", ""))
+
+    def exportar_inteligencia(formato):
+        try:
+            alertas_actuales = listar_alertas("Todas")
+            predicciones = obtener_predicciones_actuales()
+            if formato == "xlsx":
+                destino = filedialog.asksaveasfilename(
+                    parent=panel, title="Exportar inteligencia de inventario",
+                    defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")],
+                    initialfile="reporte_inteligencia.xlsx")
+                if not destino:
+                    return
+                archivo = exportar_reporte_inteligencia(alertas_actuales, predicciones, destino)
+            else:
+                destino = filedialog.asksaveasfilename(
+                    parent=panel, title="Exportar inteligencia de inventario",
+                    defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+                    initialfile="reporte_inteligencia.pdf")
+                if not destino:
+                    return
+                archivo = exportar_reporte_inteligencia_pdf(alertas_actuales, predicciones, destino)
+            messagebox.showinfo("Reporte generado", f"El reporte se guardó correctamente:\\n{archivo}", parent=panel)
+        except Exception as error:
+            messagebox.showerror("Error al exportar", str(error), parent=panel)
+
+    tk.Button(barra, text="Configurar", command=abrir_configuracion_alertas,
+              font=("Segoe UI", 8, "bold"), fg=AZUL, bg="#EAF1FF",
+              relief="flat", padx=9, pady=9, cursor="hand2").pack(side="right", padx=(5, 0))
+    tk.Button(barra, text="Pronóstico", command=abrir_pronostico,
+              font=("Segoe UI", 8, "bold"), fg=AZUL, bg="#EAF1FF",
+              relief="flat", padx=9, pady=9, cursor="hand2").pack(side="right", padx=(5, 0))
+    tk.Button(barra, text="Reporte Excel", command=lambda: exportar_inteligencia("xlsx"),
+              font=("Segoe UI", 8, "bold"), fg=AZUL, bg="#EAF1FF",
+              relief="flat", padx=9, pady=9, cursor="hand2").pack(side="right", padx=(5, 0))
+    tk.Button(barra, text="Reporte PDF", command=lambda: exportar_inteligencia("pdf"),
+              font=("Segoe UI", 8, "bold"), fg=AZUL, bg="#EAF1FF",
+              relief="flat", padx=9, pady=9, cursor="hand2").pack(side="right", padx=(5, 0))
 
     tk.Button(
         barra, text="Registrar atención", command=registrar_atencion,
