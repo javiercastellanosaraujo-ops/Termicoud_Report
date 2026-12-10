@@ -1,0 +1,228 @@
+"""Ventas, facturación y reversos integrados con el libro de movimientos SQLite."""
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+from movimientos import DB_PATH
+
+
+def _conexion():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    conn.execute("""CREATE TABLE IF NOT EXISTS movimientos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, origen TEXT NOT NULL,
+        codigo TEXT NOT NULL, producto TEXT NOT NULL,
+        tipo TEXT NOT NULL CHECK(tipo IN ('Entrada','Salida')),
+        cantidad INTEGER NOT NULL CHECK(cantidad > 0),
+        motivo TEXT NOT NULL, fecha TEXT NOT NULL)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS ventas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT UNIQUE,
+        origen TEXT NOT NULL, cliente TEXT NOT NULL DEFAULT '',
+        metodo_pago TEXT NOT NULL, subtotal REAL NOT NULL,
+        descuento REAL NOT NULL DEFAULT 0, total REAL NOT NULL,
+        estado TEXT NOT NULL DEFAULT 'Emitida', creada_en TEXT NOT NULL,
+        anulada_en TEXT)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS venta_detalles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        venta_id INTEGER NOT NULL REFERENCES ventas(id),
+        codigo TEXT NOT NULL, producto TEXT NOT NULL,
+        cantidad INTEGER NOT NULL CHECK(cantidad > 0),
+        precio_unitario REAL NOT NULL, subtotal REAL NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ventas_origen_fecha ON ventas(origen, creada_en)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_venta_detalles_venta ON venta_detalles(venta_id)")
+    conn.commit()
+    return conn
+
+
+def _dinero(valor, campo):
+    try:
+        numero = round(float(str(valor).strip().replace(",", ".")), 2)
+    except (TypeError, ValueError):
+        raise ValueError(f"{campo} debe ser un importe numérico.")
+    if numero < 0:
+        raise ValueError(f"{campo} no puede ser negativo.")
+    return numero
+
+
+def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", descuento=0):
+    """Registra una venta y sus salidas de stock en una sola transacción."""
+    origen = str(Path(origen).resolve())
+    metodo_pago = str(metodo_pago or "").strip()
+    if not metodo_pago:
+        raise ValueError("Selecciona un método de pago.")
+    if not items:
+        raise ValueError("Agrega al menos un producto a la venta.")
+    catalogo = {str(p.get("codigo")): p for p in productos}
+    cantidades = {}
+    for item in items:
+        codigo = str(item.get("codigo", "")).strip()
+        try:
+            cantidad = int(item.get("cantidad", 0))
+        except (TypeError, ValueError):
+            raise ValueError("La cantidad de cada producto debe ser un entero.")
+        if cantidad <= 0:
+            raise ValueError("La cantidad debe ser mayor que cero.")
+        if codigo not in catalogo:
+            raise ValueError(f"El producto {codigo or '(sin código)'} ya no está disponible.")
+        cantidades[codigo] = cantidades.get(codigo, 0) + cantidad
+
+    conn = _conexion()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        lineas = []
+        subtotal = 0.0
+        for codigo, cantidad in cantidades.items():
+            producto = catalogo[codigo]
+            base = int(float(producto.get("stock_excel", producto.get("stock", 0)) or 0))
+            ajustes = conn.execute("""SELECT COALESCE(SUM(CASE WHEN tipo='Entrada' THEN cantidad ELSE -cantidad END),0)
+                FROM movimientos WHERE origen=? AND codigo=?""", (origen, codigo)).fetchone()[0]
+            disponible = base + int(ajustes or 0)
+            if cantidad > disponible:
+                raise ValueError(f"Stock insuficiente para {producto.get('nombre', codigo)}. Disponible: {disponible}.")
+            precio = _dinero(producto.get("precio_venta", 0), "El precio de venta")
+            total_linea = round(precio * cantidad, 2)
+            subtotal += total_linea
+            lineas.append({"codigo": codigo, "producto": str(producto.get("nombre") or codigo),
+                           "cantidad": cantidad, "precio_unitario": precio, "subtotal": total_linea})
+        subtotal = round(subtotal, 2)
+        descuento = _dinero(descuento, "El descuento")
+        if descuento > subtotal:
+            raise ValueError("El descuento no puede superar el subtotal.")
+        total = round(subtotal - descuento, 2)
+        cursor = conn.execute("""INSERT INTO ventas
+            (origen,cliente,metodo_pago,subtotal,descuento,total,estado,creada_en)
+            VALUES(?,?,?,?,?,?, 'Emitida', ?)""",
+            (origen, str(cliente or "").strip(), metodo_pago, subtotal, descuento, total, ahora))
+        venta_id = cursor.lastrowid
+        numero = f"FAC-{datetime.now():%Y%m%d}-{venta_id:06d}"
+        conn.execute("UPDATE ventas SET numero=? WHERE id=?", (numero, venta_id))
+        for linea in lineas:
+            conn.execute("""INSERT INTO venta_detalles
+                (venta_id,codigo,producto,cantidad,precio_unitario,subtotal)
+                VALUES(?,?,?,?,?,?)""",
+                (venta_id, linea["codigo"], linea["producto"], linea["cantidad"],
+                 linea["precio_unitario"], linea["subtotal"]))
+            conn.execute("""INSERT INTO movimientos
+                (origen,codigo,producto,tipo,cantidad,motivo,fecha)
+                VALUES(?,?,?,'Salida',?,?,?)""",
+                (origen, linea["codigo"], linea["producto"], linea["cantidad"], f"Venta {numero}", ahora))
+        conn.commit()
+        return obtener_venta_detalle(venta_id, conn=conn)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def obtener_venta_detalle(venta_id, conn=None):
+    propia = conn is None
+    conn = conn or _conexion()
+    try:
+        venta = conn.execute("SELECT * FROM ventas WHERE id=?", (int(venta_id),)).fetchone()
+        if not venta:
+            raise ValueError("No se encontró la factura solicitada.")
+        resultado = dict(venta)
+        resultado["items"] = [dict(r) for r in conn.execute(
+            "SELECT * FROM venta_detalles WHERE venta_id=? ORDER BY id", (int(venta_id),)).fetchall()]
+        return resultado
+    finally:
+        if propia:
+            conn.close()
+
+
+def listar_ventas(origen, fecha_desde=None, fecha_hasta=None, limite=1000):
+    conn = _conexion()
+    try:
+        sql = "SELECT * FROM ventas WHERE origen=?"
+        params = [str(Path(origen).resolve())]
+        if fecha_desde:
+            sql += " AND substr(creada_en,1,10)>=?"
+            params.append(str(fecha_desde))
+        if fecha_hasta:
+            sql += " AND substr(creada_en,1,10)<=?"
+            params.append(str(fecha_hasta))
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(int(limite))
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+    finally:
+        conn.close()
+
+
+def anular_venta(venta_id):
+    """Anula una factura emitida y repone el stock una sola vez."""
+    conn = _conexion()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        venta = conn.execute("SELECT * FROM ventas WHERE id=?", (int(venta_id),)).fetchone()
+        if not venta:
+            raise ValueError("No se encontró la factura.")
+        if venta["estado"] != "Emitida":
+            raise ValueError("Esta factura ya está anulada.")
+        ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        detalles = conn.execute("SELECT * FROM venta_detalles WHERE venta_id=?", (int(venta_id),)).fetchall()
+        for item in detalles:
+            conn.execute("""INSERT INTO movimientos
+                (origen,codigo,producto,tipo,cantidad,motivo,fecha)
+                VALUES(?,?,?,'Entrada',?,?,?)""",
+                (venta["origen"], item["codigo"], item["producto"], item["cantidad"],
+                 f"Anulación {venta['numero']}", ahora))
+        conn.execute("UPDATE ventas SET estado='Anulada', anulada_en=? WHERE id=?",
+                     (ahora, int(venta_id)))
+        conn.commit()
+        return obtener_venta_detalle(venta_id, conn=conn)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def generar_factura_pdf(venta, destino):
+    """Emite una factura PDF con importes y datos guardados al momento de la venta."""
+    destino = Path(destino)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="TCMuted", parent=styles["Normal"],
+                              textColor=colors.HexColor("#64748B"), fontSize=9))
+    doc = SimpleDocTemplate(str(destino), pagesize=A4, rightMargin=18*mm,
+                            leftMargin=18*mm, topMargin=18*mm, bottomMargin=18*mm)
+    story = [
+        Paragraph("<font color='#2563EB'><b>TERMICOUD</b></font> <b>AUTOREPORT</b>", styles["Heading2"]),
+        Paragraph("FACTURA DE VENTA", styles["Title"]),
+        Paragraph(f"<b>Número:</b> {venta['numero']} &nbsp;&nbsp; <b>Fecha:</b> {venta['creada_en']}", styles["Normal"]),
+        Paragraph(f"<b>Cliente:</b> {venta.get('cliente') or 'Consumidor final'} &nbsp;&nbsp; <b>Pago:</b> {venta['metodo_pago']}", styles["Normal"]),
+        Paragraph(f"<b>Estado:</b> {venta['estado']}", styles["Normal"]), Spacer(1, 10*mm)]
+    datos = [["Código", "Descripción", "Cantidad", "Precio unitario", "Importe"]]
+    for item in venta["items"]:
+        datos.append([item["codigo"], item["producto"], str(item["cantidad"]),
+                      f"USD {item['precio_unitario']:,.2f}", f"USD {item['subtotal']:,.2f}"])
+    tabla = Table(datos, repeatRows=1, colWidths=[27*mm, 72*mm, 20*mm, 32*mm, 32*mm])
+    tabla.setStyle(TableStyle([
+        ("BACKGROUND",(0,0),(-1,0),colors.HexColor("#17243A")), ("TEXTCOLOR",(0,0),(-1,0),colors.white),
+        ("FONTNAME",(0,0),(-1,0),"Helvetica-Bold"), ("GRID",(0,0),(-1,-1),.4,colors.HexColor("#DCE5F2")),
+        ("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F4F7FC")]),
+        ("ALIGN",(2,1),(-1,-1),"RIGHT"), ("FONTSIZE",(0,0),(-1,-1),8),
+        ("TOPPADDING",(0,0),(-1,-1),8), ("BOTTOMPADDING",(0,0),(-1,-1),8)]))
+    story += [tabla, Spacer(1, 8*mm)]
+    resumen = [["Subtotal", f"USD {venta['subtotal']:,.2f}"],
+               ["Descuento", f"-USD {venta['descuento']:,.2f}"],
+               ["TOTAL", f"USD {venta['total']:,.2f}"]]
+    totales = Table(resumen, colWidths=[42*mm, 35*mm], hAlign="RIGHT")
+    totales.setStyle(TableStyle([
+        ("ALIGN",(1,0),(1,-1),"RIGHT"), ("FONTNAME",(0,0),(-1,-1),"Helvetica"),
+        ("FONTNAME",(0,2),(-1,2),"Helvetica-Bold"), ("FONTSIZE",(0,2),(-1,2),12),
+        ("TEXTCOLOR",(0,2),(-1,2),colors.HexColor("#2563EB")),
+        ("LINEABOVE",(0,2),(-1,2),1,colors.HexColor("#2563EB")),
+        ("TOPPADDING",(0,0),(-1,-1),5), ("BOTTOMPADDING",(0,0),(-1,-1),5)]))
+    story += [totales, Spacer(1, 12*mm), Paragraph("Gracias por su compra.", styles["TCMuted"])]
+    doc.build(story)
+    return destino
