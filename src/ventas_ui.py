@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
 from pathlib import Path
+import webbrowser
 
 from ventas import crear_venta, listar_ventas, obtener_venta_detalle, anular_venta, generar_nota_entrega_pdf
 
@@ -327,8 +328,17 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
             if not venta:
                 return
             destino = ruta_nota_entrega(venta)
-            generar_nota_entrega_pdf(venta, destino)
-            messagebox.showinfo("Nota de entrega PDF", f"Documento guardado en:\n{destino}", parent=historial)
+            try:
+                generar_nota_entrega_pdf(venta, destino)
+                abierto = webbrowser.open(destino.resolve().as_uri())
+                if not abierto:
+                    messagebox.showinfo(
+                        "Nota de entrega generada",
+                        f"El PDF se generó correctamente, pero Windows no pudo abrirlo automáticamente.\n\nUbicación:\n{destino}",
+                        parent=historial
+                    )
+            except Exception as error:
+                messagebox.showerror("No se pudo abrir la nota", str(error), parent=historial)
 
         def anular_seleccionada():
             venta = seleccionada()
@@ -354,7 +364,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
 
         tk.Button(filtros, text="Aplicar filtros", command=refrescar_historial,
                   bg=azul, fg=blanco, relief="flat", padx=12, pady=6).grid(row=1, column=2)
-        tk.Button(pie_hist, text="Abrir / regenerar PDF", command=abrir_pdf_seleccionado,
+        tk.Button(pie_hist, text="Abrir PDF", command=abrir_pdf_seleccionado,
                   bg="#EAF1FF", fg=azul, relief="flat", padx=12, pady=8).pack(side="left")
         tk.Button(pie_hist, text="Anular nota", command=anular_seleccionada,
                   bg="#FFF1F0", fg=rojo, relief="flat", padx=12, pady=8).pack(side="left", padx=8)
