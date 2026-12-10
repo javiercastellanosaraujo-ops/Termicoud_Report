@@ -87,6 +87,7 @@ def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", mo
         raise ValueError("Los descuentos solo están disponibles en modalidad divisas (USD).")
     catalogo = {str(p.get("codigo")): p for p in productos}
     cantidades = {}
+    descuentos_por_codigo = {}
     for item in items:
         codigo = str(item.get("codigo", "")).strip()
         try:
@@ -98,6 +99,7 @@ def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", mo
         if codigo not in catalogo:
             raise ValueError(f"El producto {codigo or '(sin código)'} ya no está disponible.")
         cantidades[codigo] = cantidades.get(codigo, 0) + cantidad
+        descuentos_por_codigo[codigo] = item.get("descuento_porcentaje", 0)
 
     conn = _conexion()
     try:
@@ -115,7 +117,7 @@ def crear_venta(origen, productos, items, cliente="", metodo_pago="Efectivo", mo
                 raise ValueError(f"Stock insuficiente para {producto.get('nombre', codigo)}. Disponible: {disponible}.")
             precio = _dinero(producto.get("precio_venta", 0), "El precio de venta")
             base_linea = round(precio * cantidad, 2)
-            porcentaje = _dinero(item.get("descuento_porcentaje", 0), "El descuento del producto")
+            porcentaje = _dinero(descuentos_por_codigo.get(codigo, 0), "El descuento del producto")
             if porcentaje > 100:
                 raise ValueError("El descuento por producto no puede superar el 100%.")
             if moneda == "BS" and porcentaje > 0:
@@ -251,7 +253,7 @@ def generar_nota_entrega_pdf(venta, destino):
                       f"{simbolo} {item['precio_unitario'] * factor:,.2f}",
                       f"{item.get('descuento_porcentaje', 0):.1f}% / {simbolo} {rebaja:,.2f}",
                       f"{simbolo} {neto:,.2f}"])
-    tabla = Table(datos, repeatRows=1, colWidths=[22*mm, 49*mm, 13*mm, 27*mm, 38*mm, 30*mm])
+    tabla = Table(datos, repeatRows=1, colWidths=[20*mm, 45*mm, 12*mm, 25*mm, 38*mm, 26*mm])
     tabla.setStyle(TableStyle([
         ("BACKGROUND",(0,0),(-1,0),colors.HexColor("#17243A")), ("TEXTCOLOR",(0,0),(-1,0),colors.white),
         ("FONTNAME",(0,0),(-1,0),"Helvetica-Bold"), ("GRID",(0,0),(-1,-1),.4,colors.HexColor("#DCE5F2")),
@@ -267,9 +269,9 @@ def generar_nota_entrega_pdf(venta, destino):
     totales = Table(resumen, colWidths=[42*mm, 35*mm], hAlign="RIGHT")
     totales.setStyle(TableStyle([
         ("ALIGN",(1,0),(1,-1),"RIGHT"), ("FONTNAME",(0,0),(-1,-1),"Helvetica"),
-        ("FONTNAME",(0,2),(-1,2),"Helvetica-Bold"), ("FONTSIZE",(0,2),(-1,2),12),
-        ("TEXTCOLOR",(0,2),(-1,2),colors.HexColor("#2563EB")),
-        ("LINEABOVE",(0,2),(-1,2),1,colors.HexColor("#2563EB")),
+        ("FONTNAME",(0,-1),(-1,-1),"Helvetica-Bold"), ("FONTSIZE",(0,-1),(-1,-1),12),
+        ("TEXTCOLOR",(0,-1),(-1,-1),colors.HexColor("#2563EB")),
+        ("LINEABOVE",(0,-1),(-1,-1),1,colors.HexColor("#2563EB")),
         ("TOPPADDING",(0,0),(-1,-1),5), ("BOTTOMPADDING",(0,0),(-1,-1),5)]))
     story += [totales, Spacer(1, 18*mm), Paragraph("ENTREGA", styles["Heading3"]), Spacer(1, 12*mm), Paragraph("______________________________        ______________________________", styles["Normal"]), Paragraph("Firma quien entrega                              Firma quien recibe", styles["TCMuted"]), Spacer(1, 10*mm), Paragraph("Documento de control interno de mercancía. No constituye factura fiscal.", styles["TCMuted"])]
     doc.build(story)
