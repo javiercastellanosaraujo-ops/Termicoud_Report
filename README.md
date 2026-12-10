@@ -57,3 +57,14 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 - Generación de un PDF horizontal con indicadores y tabla de movimientos.
 - Copia de seguridad de SQLite mediante la API de respaldo de SQLite, sin copiar archivos WAL manualmente.
 - Las exportaciones respetan los filtros activos; las tarjetas de resumen muestran el acumulado completo del inventario seleccionado.
+
+
+## Centro de inteligencia de inventario
+- Panel de alertas persistentes con detalle, historial y registro de atención.
+- Configuración local de reglas para agotados, stock bajo y margen negativo.
+- Parámetros configurables para el período de análisis y los días de cobertura deseados.
+- Pronóstico orientativo de agotamiento a partir de las salidas registradas en SQLite.
+- Sugerencia de reposición para alcanzar los días de cobertura configurados.
+- Exportación del informe de inteligencia a Excel (hojas Alertas y Predicción) y PDF.
+- Los pronósticos son estimaciones basadas en movimientos históricos; no representan una predicción garantizada de demanda.
+- La configuración se guarda localmente en `data/inteligencia.db`, excluida del repositorio.
