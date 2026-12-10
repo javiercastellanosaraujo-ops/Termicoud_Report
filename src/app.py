@@ -695,24 +695,69 @@ def abrir_rentabilidad_detallada():
         mensaje_vacio="No hay productos para mostrar."
     )
 
-    # ESCENARIO DE PRECIO: calcula el PVP necesario para alcanzar el margen objetivo.
-    filas_escenario = [
-        (p["codigo"], p["nombre"], moneda(p["precio_venta"]),
-         f'{p["margen"]:.2f}%', moneda(p["precio_sugerido"]),
-         f'{p["ajuste_precio"]:+,.2f}', p["estado"])
-        for p in analisis["productos_bajo_objetivo"]
-    ]
-    crear_tabla(
-        f"Escenario de precio · objetivo {analisis['margen_objetivo']:.0f}% de margen",
-        ("codigo", "nombre", "actual", "margen", "sugerido", "ajuste", "estado"),
-        ("Código", "Producto", "Precio actual", "Margen actual", "Precio sugerido",
-         "Ajuste necesario", "Situación"),
-        filas_escenario,
-        {"codigo": 90, "nombre": 190, "actual": 115, "margen": 100,
-         "sugerido": 125, "ajuste": 125, "estado": 115},
-        altura=max(3, min(8, len(filas_escenario))),
-        mensaje_vacio="Todos los productos alcanzan el margen objetivo configurado."
-    )
+    # ESCENARIO DE PRECIO: el usuario puede probar distintos márgenes sin alterar el Excel.
+    panel_objetivo = tk.Frame(contenido, bg=BLANCO, padx=18, pady=12,
+                              highlightthickness=1, highlightbackground="#DCE5F2")
+    panel_objetivo.pack(fill="x", pady=8)
+    tk.Label(panel_objetivo, text="Simulador de margen objetivo",
+             font=("Segoe UI", 11, "bold"), fg=TEXTO, bg=BLANCO).pack(anchor="w")
+    controles_objetivo = tk.Frame(panel_objetivo, bg=BLANCO)
+    controles_objetivo.pack(fill="x", pady=(8, 0))
+    tk.Label(controles_objetivo, text="Margen deseado (%)", bg=BLANCO, fg=GRIS).pack(side="left")
+    entrada_objetivo = tk.Spinbox(controles_objetivo, from_=1, to=99, increment=1,
+                                  width=7, font=("Segoe UI", 10))
+    entrada_objetivo.delete(0, "end")
+    entrada_objetivo.insert(0, "30")
+    entrada_objetivo.pack(side="left", padx=8)
+    texto_objetivo = tk.Label(controles_objetivo,
+        text="El precio sugerido es una simulación; no cambia los precios del inventario.",
+        bg=BLANCO, fg=GRIS, font=("Segoe UI", 8))
+    texto_objetivo.pack(side="left", padx=8)
+
+    panel_escenario = tk.Frame(contenido, bg=BLANCO, padx=18, pady=12,
+                               highlightthickness=1, highlightbackground="#DCE5F2")
+    panel_escenario.pack(fill="x", pady=(0, 8))
+    titulo_escenario = tk.Label(panel_escenario, text="Precios sugeridos",
+                                font=("Segoe UI", 11, "bold"), fg=TEXTO, bg=BLANCO)
+    titulo_escenario.pack(anchor="w", pady=(0, 10))
+    tabla_escenario = ttk.Treeview(
+        panel_escenario,
+        columns=("codigo", "nombre", "actual", "margen", "sugerido", "ajuste", "estado"),
+        show="headings", height=6)
+    for col, titulo, ancho in [
+        ("codigo", "Código", 90), ("nombre", "Producto", 190), ("actual", "Precio actual", 115),
+        ("margen", "Margen actual", 100), ("sugerido", "Precio sugerido", 125),
+        ("ajuste", "Ajuste necesario", 125), ("estado", "Situación", 115)
+    ]:
+        tabla_escenario.heading(col, text=titulo)
+        tabla_escenario.column(col, width=ancho, minwidth=75, anchor="center")
+    tabla_escenario.pack(fill="x", expand=True)
+
+    def recalcular_escenario():
+        try:
+            objetivo = float(entrada_objetivo.get().strip().replace(",", "."))
+            nuevo = analizar_rentabilidad(productos, margen_objetivo=objetivo)
+        except (ValueError, TypeError) as error:
+            messagebox.showwarning("Margen no válido", str(error), parent=detalle)
+            return
+        analisis.update(nuevo)
+        titulo_escenario.config(text=f"Escenario de precio · objetivo {objetivo:.1f}% de margen")
+        tabla_escenario.delete(*tabla_escenario.get_children())
+        filas = nuevo["productos_bajo_objetivo"]
+        for indice, p in enumerate(filas):
+            tabla_escenario.insert("", "end", values=(
+                p["codigo"], p["nombre"], moneda(p["precio_venta"]), f'{p["margen"]:.2f}%',
+                moneda(p["precio_sugerido"]), f'{p["ajuste_precio"]:+,.2f}', p["estado"]),
+                tags=("fila_par" if indice % 2 == 0 else "fila_impar",))
+        if not filas:
+            tabla_escenario.insert("", "end", values=("", "Todos alcanzan el margen objetivo", "", "", "", "", ""))
+
+    tabla_escenario.tag_configure("fila_par", background="#F7F9FC")
+    tabla_escenario.tag_configure("fila_impar", background=BLANCO)
+    tk.Button(controles_objetivo, text="Calcular escenario", command=recalcular_escenario,
+              font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
+              relief="flat", padx=12, pady=6).pack(side="right")
+    recalcular_escenario()
 
     # Permite desplazar el contenido con la rueda del ratón.
     def rueda(evento):
