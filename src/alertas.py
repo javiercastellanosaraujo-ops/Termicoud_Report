@@ -42,16 +42,19 @@ def _numero(valor):
 
 
 def _reglas(producto):
+    from inteligencia import obtener_configuracion
+
+    config = obtener_configuracion()
     stock = int(_numero(producto.get("stock")))
     minimo = int(_numero(producto.get("min_stock")))
     costo = _numero(producto.get("precio_compra"))
     venta = _numero(producto.get("precio_venta"))
     alertas = []
-    if stock <= 0:
+    if config["alerta_agotado"] and stock <= 0:
         alertas.append(("agotado", "Crítica", "Producto agotado: no quedan unidades disponibles."))
-    elif stock <= minimo:
+    elif config["alerta_stock_bajo"] and stock > 0 and stock <= minimo:
         alertas.append(("stock_bajo", "Alta", f"Existencias por debajo del mínimo: {stock} unidades; mínimo {minimo}."))
-    if venta < costo:
+    if config["alerta_margen_negativo"] and venta < costo:
         alertas.append(("margen_negativo", "Alta", f"El precio de venta ({venta:,.2f}) es inferior al costo ({costo:,.2f})."))
     return alertas
 
