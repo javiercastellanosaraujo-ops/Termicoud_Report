@@ -126,14 +126,23 @@ def exportar_movimientos_pdf(registros, destino):
 
 
 def crear_respaldo_movimientos(destino, origen_db=None):
-    """Copia SQLite mediante Connection.backup para obtener un respaldo consistente."""
+    """Copia SQLite de forma consistente y cierra siempre ambas conexiones."""
     origen_db = Path(origen_db or DB_PATH)
     destino = Path(destino)
+
     if not origen_db.exists():
         raise FileNotFoundError(f"No existe la base de datos: {origen_db}")
     if origen_db.resolve() == destino.resolve():
         raise ValueError("El respaldo debe guardarse en un archivo distinto a la base original.")
+
     destino.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(origen_db) as origen, sqlite3.connect(destino) as copia:
+    origen = sqlite3.connect(origen_db)
+    copia = sqlite3.connect(destino)
+    try:
         origen.backup(copia)
+        copia.commit()
+    finally:
+        copia.close()
+        origen.close()
+
     return destino
