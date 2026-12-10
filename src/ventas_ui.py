@@ -248,6 +248,14 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         carrito[codigo]["cantidad"] += unidades
         refrescar_carrito()
 
+    def cargar_descuento_seleccionado(_event=None):
+        seleccion = tabla_carrito.selection()
+        if seleccion and seleccion[0] in carrito:
+            descuento_producto.config(state="normal")
+            descuento_producto.delete(0, "end")
+            descuento_producto.insert(0, str(carrito[seleccion[0]].get("descuento_porcentaje", 0)))
+            descuento_producto.config(state="normal" if es_divisa() else "disabled")
+
     def aplicar_descuento_producto():
         if not es_divisa():
             messagebox.showinfo("Descuento no disponible",
@@ -446,6 +454,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         refrescar_historial()
 
     modalidad.bind("<<ComboboxSelected>>", cambiar_modalidad)
+    tabla_carrito.bind("<<TreeviewSelect>>", cargar_descuento_seleccionado)
     tasa.bind("<KeyRelease>", lambda _e: refrescar_carrito())
     descuento_producto.bind("<Return>", lambda _e: aplicar_descuento_producto())
     cargar_catalogo()
