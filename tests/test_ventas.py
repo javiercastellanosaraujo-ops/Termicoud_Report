@@ -57,16 +57,34 @@ class VentasTests(unittest.TestCase):
         self.assertEqual(ventas.listar_ventas(self.origen), [])
         self.assertEqual(movimientos.listar_movimientos(self.origen), [])
 
-    def test_descuento_valida_y_calcula_total(self):
+    def test_descuento_por_producto_calcula_totales(self):
         venta = ventas.crear_venta(
             self.origen, self.productos,
-            [{"codigo": "SKU-1", "cantidad": 2},
-             {"codigo": "SKU-2", "cantidad": 1}],
-            descuento=5
+            [{"codigo": "SKU-1", "cantidad": 2, "descuento_porcentaje": 10},
+             {"codigo": "SKU-2", "cantidad": 1, "descuento_porcentaje": 5}],
+            moneda="USD"
         )
         self.assertEqual(venta["subtotal"], 50.0)
-        self.assertEqual(venta["descuento"], 5.0)
-        self.assertEqual(venta["total"], 45.0)
+        self.assertEqual(venta["descuento"], 3.75)
+        self.assertEqual(venta["total"], 46.25)
+        self.assertEqual(venta["items"][0]["descuento_porcentaje"], 10.0)
+        self.assertEqual(venta["items"][0]["descuento_importe"], 2.5)
+
+    def test_modalidad_bolivares_convierte_con_tasa_y_bloquea_descuentos(self):
+        venta = ventas.crear_venta(
+            self.origen, self.productos,
+            [{"codigo": "SKU-1", "cantidad": 2}],
+            moneda="BS", tasa_cambio=36.5
+        )
+        self.assertEqual(venta["moneda"], "BS")
+        self.assertEqual(venta["tasa_cambio"], 36.5)
+        self.assertEqual(venta["total"], 25.0)
+        with self.assertRaisesRegex(ValueError, "solo están disponibles en modalidad divisas"):
+            ventas.crear_venta(
+                self.origen, self.productos,
+                [{"codigo": "SKU-2", "cantidad": 1, "descuento_porcentaje": 5}],
+                moneda="BS", tasa_cambio=36.5
+            )
 
     def test_anulacion_reintegra_stock_solo_una_vez(self):
         venta = ventas.crear_venta(
@@ -92,9 +110,9 @@ class VentasTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ventas.crear_venta(self.origen, self.productos,
                                [{"codigo": "SKU-1", "cantidad": 0}])
-        with self.assertRaisesRegex(ValueError, "descuento no puede superar"):
+        with self.assertRaisesRegex(ValueError, "descuento global fue retirado"):
             ventas.crear_venta(self.origen, self.productos,
-                               [{"codigo": "SKU-1", "cantidad": 1}], descuento=99)
+                               [{"codigo": "SKU-1", "cantidad": 1}], descuento=1)
         self.assertEqual(ventas.listar_ventas(self.origen), [])
 
     def test_genera_nota_entrega_pdf(self):
