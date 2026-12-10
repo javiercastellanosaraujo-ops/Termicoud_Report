@@ -12,6 +12,7 @@ from inteligencia import (
     exportar_reporte_inteligencia, exportar_reporte_inteligencia_pdf
 )
 from productos_ui import abrir_gestion_productos
+from rentabilidad import analizar_rentabilidad, exportar_excel as exportar_rentabilidad_excel, exportar_pdf as exportar_rentabilidad_pdf
 
 
 # ---------------- CONFIGURACIÓN ----------------
@@ -482,6 +483,7 @@ def abrir_rentabilidad_detallada():
     try:
         productos = cargar_productos_con_movimientos()
         metricas = calcular_metricas(productos)
+        analisis = analizar_rentabilidad(productos, margen_objetivo=30)
     except Exception as error:
         messagebox.showerror("Rentabilidad", str(error))
         return
@@ -504,6 +506,40 @@ def abrir_rentabilidad_detallada():
     tk.Label(encabezado,
              text="Proyecciones basadas en precios y existencias; no representan ventas realizadas.",
              font=("Segoe UI", 9), fg=GRIS, bg=FONDO).pack(anchor="w", pady=(3, 0))
+
+    acciones_exportacion = tk.Frame(encabezado, bg=FONDO)
+    acciones_exportacion.pack(anchor="e", pady=(8, 0))
+
+    def exportar_analisis(tipo):
+        try:
+            if tipo == "excel":
+                destino = filedialog.asksaveasfilename(
+                    parent=detalle, title="Exportar análisis de rentabilidad",
+                    defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")],
+                    initialfile="analisis_rentabilidad.xlsx")
+                if not destino:
+                    return
+                archivo = exportar_rentabilidad_excel(analisis, destino)
+            else:
+                destino = filedialog.asksaveasfilename(
+                    parent=detalle, title="Exportar análisis de rentabilidad",
+                    defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+                    initialfile="analisis_rentabilidad.pdf")
+                if not destino:
+                    return
+                archivo = exportar_rentabilidad_pdf(analisis, destino)
+            messagebox.showinfo("Exportación completada", f"Análisis exportado correctamente:\\n{archivo}", parent=detalle)
+        except Exception as error:
+            messagebox.showerror("No se pudo exportar", str(error), parent=detalle)
+
+    tk.Button(acciones_exportacion, text="Exportar Excel",
+              command=lambda: exportar_analisis("excel"),
+              font=("Segoe UI", 9, "bold"), fg=AZUL, bg="#EAF1FF",
+              relief="flat", padx=13, pady=8, cursor="hand2").pack(side="left", padx=4)
+    tk.Button(acciones_exportacion, text="Exportar PDF",
+              command=lambda: exportar_analisis("pdf"),
+              font=("Segoe UI", 9, "bold"), fg=BLANCO, bg=AZUL,
+              relief="flat", padx=13, pady=8, cursor="hand2").pack(side="left", padx=4)
 
     resumen = tk.Frame(detalle, bg=FONDO)
     resumen.pack(fill="x", padx=18, pady=(0, 12))
@@ -657,6 +693,25 @@ def abrir_rentabilidad_detallada():
          "margen": 90, "ganancia": 155},
         altura=max(3, min(10, len(filas_productos))),
         mensaje_vacio="No hay productos para mostrar."
+    )
+
+    # ESCENARIO DE PRECIO: calcula el PVP necesario para alcanzar el margen objetivo.
+    filas_escenario = [
+        (p["codigo"], p["nombre"], moneda(p["precio_venta"]),
+         f'{p["margen"]:.2f}%', moneda(p["precio_sugerido"]),
+         f'{p["ajuste_precio"]:+,.2f}', p["estado"])
+        for p in analisis["productos_bajo_objetivo"]
+    ]
+    crear_tabla(
+        f"Escenario de precio · objetivo {analisis['margen_objetivo']:.0f}% de margen",
+        ("codigo", "nombre", "actual", "margen", "sugerido", "ajuste", "estado"),
+        ("Código", "Producto", "Precio actual", "Margen actual", "Precio sugerido",
+         "Ajuste necesario", "Situación"),
+        filas_escenario,
+        {"codigo": 90, "nombre": 190, "actual": 115, "margen": 100,
+         "sugerido": 125, "ajuste": 125, "estado": 115},
+        altura=max(3, min(8, len(filas_escenario))),
+        mensaje_vacio="Todos los productos alcanzan el margen objetivo configurado."
     )
 
     # Permite desplazar el contenido con la rueda del ratón.
