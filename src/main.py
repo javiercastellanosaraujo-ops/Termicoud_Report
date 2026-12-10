@@ -176,7 +176,8 @@ def generar_recomendaciones(productos, metricas):
             prioridad = "Crítica"
             motivo = "Agotado"
         elif faltante > 0:
-            accion = f"Reponer al menos {faltante} unidades para recuperar el mínimo configurado ({minimo})."
+            unidad = "unidad" if faltante == 1 else "unidades"
+            accion = f"Reponer al menos {faltante} {unidad} para recuperar el mínimo configurado ({minimo})."
             prioridad = "Alta"
             motivo = "Stock bajo"
         else:
@@ -362,7 +363,14 @@ def generar_pdf(productos, metricas):
 
     productos_agotados = [p for p in productos if int(p.get("stock") or 0) <= 0]
     productos_stock_bajo = [
-        p for p in metricas["bajo_stock"] if int(p.get("stock") or 0) > 0
+        p for p in metricas["bajo_stock"]
+        if int(p.get("stock") or 0) > 0
+        and int(p.get("stock") or 0) < int(p.get("min_stock") or 0)
+    ]
+    productos_en_minimo = [
+        p for p in metricas["bajo_stock"]
+        if int(p.get("stock") or 0) > 0
+        and int(p.get("stock") or 0) == int(p.get("min_stock") or 0)
     ]
     total_atencion = len(metricas["bajo_stock"])
 
@@ -408,8 +416,10 @@ def generar_pdf(productos, metricas):
     # RESUMEN DE PRODUCTOS QUE REQUIEREN ATENCIÓN
     elementos.append(Paragraph("Productos que requieren atención", estilos["TSection"]))
     elementos.append(Paragraph(
-        f"Se detectaron <b>{total_atencion:,}</b> productos con existencias iguales o inferiores al mínimo: "
-        f"<b>{len(productos_stock_bajo):,}</b> con stock bajo y <b>{len(productos_agotados):,}</b> agotados.",
+        f"Se detectaron <b>{total_atencion:,}</b> productos que requieren atención: "
+        f"<b>{len(productos_stock_bajo):,}</b> por debajo del mínimo, "
+        f"<b>{len(productos_en_minimo):,}</b> justo en el mínimo y "
+        f"<b>{len(productos_agotados):,}</b> agotados.",
         estilos["TBodySmall"]
     ))
     elementos.append(Spacer(1, 6))
@@ -425,7 +435,8 @@ def generar_pdf(productos, metricas):
     for item in prioridad[:6]:
         stock = int(item.get("stock") or 0)
         minimo = int(item.get("min_stock") or 0)
-        situacion = "Agotado" if stock <= 0 else "Stock bajo"
+        situacion = ("Agotado" if stock <= 0 else
+                     "En el mínimo" if stock == minimo else "Stock bajo")
         atencion.append([
             celda(item.get("codigo", "—")), celda(item.get("nombre", "—")),
             celda(item.get("categoria", "—")), str(stock), str(minimo),
@@ -481,12 +492,12 @@ def generar_pdf(productos, metricas):
     elementos.append(Paragraph("Acciones sugeridas a partir del stock, mínimos configurados y precios registrados.", estilos["TSubtitle"]))
     elementos.append(Spacer(1, 12))
     if recomendaciones:
-        elementos.append(Paragraph(f"Se identificaron <b>{len(recomendaciones):,}</b> situaciones que requieren revisión. Las reposiciones se calculan para recuperar el mínimo definido en el Excel.", estilos["TBodySmall"]))
+        elementos.append(Paragraph(f"Se identificaron <b>{len(recomendaciones):,}</b> situaciones que requieren revisión. Las cantidades de reposición buscan recuperar el mínimo definido en el Excel; también se señalan productos en el umbral y precios inferiores al costo.", estilos["TBodySmall"]))
         elementos.append(Spacer(1, 8))
         datos_recomendaciones = [["PRIORIDAD", "PRODUCTO", "HALLAZGO", "ACCIÓN RECOMENDADA"]]
         for rec in recomendaciones:
             datos_recomendaciones.append([rec["prioridad"], celda(escape(rec["codigo"] + " · " + rec["producto"])), celda(escape(rec["motivo"])), celda(escape(rec["accion"]))])
-        tabla_recomendaciones = Table(datos_recomendaciones, repeatRows=1, colWidths=[ancho_util*.12, ancho_util*.22, ancho_util*.18, ancho_util*.48])
+        tabla_recomendaciones = Table(datos_recomendaciones, repeatRows=1, splitByRow=1, colWidths=[ancho_util*.12, ancho_util*.22, ancho_util*.18, ancho_util*.48])
         tabla_recomendaciones.setStyle(tabla_estilo(padding=6))
         for idx, rec in enumerate(recomendaciones, start=1):
             color_prioridad = RED if rec["prioridad"] == "Crítica" else AMBER
@@ -507,7 +518,8 @@ def generar_pdf(productos, metricas):
     elementos.append(Spacer(1, 8))
     estados_stock = [
         ("Disponibles", sum(1 for p in productos if int(p.get("stock") or 0) > int(p.get("min_stock") or 0)), GREEN),
-        ("Stock bajo", sum(1 for p in productos if 0 < int(p.get("stock") or 0) <= int(p.get("min_stock") or 0)), AMBER),
+        ("Stock bajo", sum(1 for p in productos if 0 < int(p.get("stock") or 0) < int(p.get("min_stock") or 0)), AMBER),
+        ("En el mínimo", sum(1 for p in productos if 0 < int(p.get("stock") or 0) == int(p.get("min_stock") or 0)), BLUE),
         ("Agotados", sum(1 for p in productos if int(p.get("stock") or 0) <= 0), RED),
     ]
     def grafico_barras(titulo, filas, formato_valor, max_filas=8):
@@ -659,7 +671,7 @@ def generar_pdf(productos, metricas):
         alertas_tabla.append([celda(escape(str(alerta.get("codigo", "")))), celda(escape(str(alerta.get("producto", "")))), celda(tipo_alerta), str(alerta.get("prioridad", "")), str(alerta.get("estado", "")), fecha, celda(observacion)])
     if len(alertas_tabla) == 1:
         alertas_tabla.append(["—", "No hay alertas activas o atendidas", "—", "—", "—", "—", "—"])
-    tabla_alertas = Table(alertas_tabla, repeatRows=1, colWidths=[ancho_util*.10, ancho_util*.18, ancho_util*.15, ancho_util*.10, ancho_util*.10, ancho_util*.14, ancho_util*.23])
+    tabla_alertas = Table(alertas_tabla, repeatRows=1, splitByRow=1, colWidths=[ancho_util*.10, ancho_util*.18, ancho_util*.15, ancho_util*.10, ancho_util*.10, ancho_util*.14, ancho_util*.23])
     tabla_alertas.setStyle(tabla_estilo(padding=4))
     for idx, fila_alerta in enumerate(alertas_tabla[1:], start=1):
         estado_alerta = fila_alerta[4]
