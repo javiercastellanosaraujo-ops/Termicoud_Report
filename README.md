@@ -68,3 +68,17 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 - Exportación del informe de inteligencia a Excel (hojas Alertas y Predicción) y PDF.
 - Los pronósticos son estimaciones basadas en movimientos históricos; no representan una predicción garantizada de demanda.
 - La configuración se guarda localmente en `data/inteligencia.db`, excluida del repositorio.
+
+
+## Gestión de productos
+- Alta de productos nuevos y validación de códigos duplicados.
+- Edición de nombre, categoría, costo, precio de venta y stock mínimo.
+- Búsqueda por código, nombre o categoría.
+- Baja lógica y reactivación: los productos inactivos se conservan en el Excel como historial.
+- Se conservan columnas adicionales del archivo, como proveedor o ubicación.
+- El stock no se edita desde el catálogo; las entradas y salidas se registran en Movimientos.
+- Las modificaciones se guardan mediante escritura temporal y reemplazo atómico del archivo Excel.
+
+## QA automatizado
+- Pruebas unitarias ejecutadas en GitHub Actions en cada push o pull request hacia main.
+- Ejecutar localmente: `python -m unittest discover -s tests -v`.
