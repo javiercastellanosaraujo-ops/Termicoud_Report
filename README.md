@@ -81,16 +81,17 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 
 ## Ventas y notas de entrega
 - Punto de venta con selección de productos, cantidades y carrito.
-- Registro opcional del cliente y método de pago.
-- Descuento global opcional, validado y mostrado por separado del subtotal y del total.
+- Modalidad de cobro seleccionable: Divisas (USD) o Bolívares (Bs.).
+- Para operaciones en bolívares se solicita la tasa Bs. por USD; se guarda en cada nota y se utiliza para mostrar importes y totales históricos.
+- Descuento individual por producto expresado en porcentaje, habilitado únicamente en modalidad Divisas (USD).
+- En modalidad bolívares los descuentos quedan deshabilitados y el backend rechaza descuentos aunque se intente enviar una operación manipulada.
+- El carrito y la nota muestran precio, descuento por línea e importe neto.
 - Cada operación genera una nota de entrega PDF numerada con prefijo NDE.
-- El documento incluye el detalle de mercancía, importes referenciales y espacios de firma de entrega y recepción.
+- El documento incluye el detalle de mercancía, moneda, tasa de cambio cuando aplica, descuentos por producto, importes y espacios de firma de entrega y recepción.
 - La nota aclara que es un documento de control interno y no sustituye una factura fiscal ni un comprobante de retención.
 - Las salidas de inventario y el registro de la operación se guardan en una sola transacción SQLite.
-- Historial con filtros por fecha, consulta y regeneración de notas PDF.
-- Anulación controlada: conserva el documento como anulado y registra entradas de reverso para reintegrar existencias.
-- Los datos se separan por archivo de inventario.
-- Las operaciones anteriores conservan sus registros históricos; las nuevas notas utilizan la numeración NDE.
+- Historial con filtros por fecha, apertura/regeneración de notas PDF y anulación con reintegro de existencias.
+- Los datos se separan por archivo de inventario. Las operaciones anteriores conservan sus registros históricos.
 
 ## QA automatizado
 - Pruebas unitarias ejecutadas en GitHub Actions en cada push o pull request hacia main.
