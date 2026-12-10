@@ -207,7 +207,7 @@ def abrir_ventas(parent, ruta, cargar_productos, al_actualizar, colores):
         carrito.clear()
         refrescar_carrito()
 
-    def ruta_factura(venta):
+    def ruta_nota_entrega(venta):
         carpeta = Path(__file__).resolve().parent.parent / "reports" / "notas_entrega"
         carpeta.mkdir(parents=True, exist_ok=True)
         return carpeta / f"{venta['numero']}.pdf"
