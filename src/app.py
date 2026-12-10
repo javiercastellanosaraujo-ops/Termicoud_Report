@@ -1,3 +1,4 @@
+import sys
 import os
 from datetime import datetime
 import tkinter as tk
@@ -17,7 +18,8 @@ from rentabilidad import analizar_rentabilidad, exportar_excel as exportar_renta
 
 # ---------------- CONFIGURACIÓN ----------------
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parent.parent)
 
 AZUL = "#2563EB"
 AZUL_OSCURO = "#0B1220"
