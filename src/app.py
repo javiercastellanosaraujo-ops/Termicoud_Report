@@ -34,6 +34,27 @@ VIOLETA = "#7357E8"
 BORDE = "#E5EAF2"
 FONDO_SUAVE = "#EEF3FB"
 
+def ajustar_ventana(ventana_obj, ancho_deseado=1180, alto_deseado=780,
+                    ancho_minimo=780, alto_minimo=540, maximizar=False):
+    """Adapta una ventana a la resolución disponible y al escalado de Windows."""
+    try:
+        ventana_obj.update_idletasks()
+        pantalla_ancho = ventana_obj.winfo_screenwidth()
+        pantalla_alto = ventana_obj.winfo_screenheight()
+        margen = 48
+        ancho = max(640, min(ancho_deseado, pantalla_ancho - margen))
+        alto = max(480, min(alto_deseado, pantalla_alto - margen))
+        ventana_obj.minsize(min(ancho_minimo, ancho), min(alto_minimo, alto))
+        x = max(0, (pantalla_ancho - ancho) // 2)
+        y = max(0, (pantalla_alto - alto) // 2)
+        ventana_obj.geometry(str(ancho) + "x" + str(alto) + "+" + str(x) + "+" + str(y))
+        if maximizar and sys.platform.startswith("win"):
+            ventana_obj.after(120, lambda: ventana_obj.state("zoomed"))
+    except tk.TclError:
+        pass
+
+
+
 archivo_seleccionado = BASE_DIR / "data" / "inventario.xlsx"
 actualizar_historial = None
 
@@ -64,8 +85,7 @@ def abrir_movimientos_inventario():
 
     dialogo = tk.Toplevel(ventana)
     dialogo.title("Movimientos de inventario | Termicoud AutoReport")
-    dialogo.geometry("1240x820")
-    dialogo.minsize(1000, 700)
+    ajustar_ventana(dialogo, 1240, 820, 820, 560)
     dialogo.configure(bg=FONDO)
 
     encabezado = tk.Frame(dialogo, bg=FONDO)
@@ -319,8 +339,7 @@ def abrir_movimientos_inventario():
 
 ventana = tk.Tk()
 ventana.title("Termicoud AutoReport")
-ventana.geometry("1360x860")
-ventana.minsize(1120, 720)
+ajustar_ventana(ventana, 1360, 860, 820, 560, maximizar=True)
 ventana.configure(bg=FONDO)
 
 # Estilos globales: tablas y controles consistentes en toda la aplicación.
@@ -497,8 +516,7 @@ def abrir_rentabilidad_detallada():
 
     detalle = tk.Toplevel(ventana)
     detalle.title("Rentabilidad detallada | Termicoud AutoReport")
-    detalle.geometry("1280x900")
-    detalle.minsize(980, 700)
+    ajustar_ventana(detalle, 1280, 900, 820, 560)
     detalle.configure(bg=FONDO)
 
     encabezado = tk.Frame(detalle, bg=FONDO)
@@ -848,8 +866,7 @@ def abrir_reportes():
 def abrir_historial():
     historial = tk.Toplevel(ventana)
     historial.title("Historial de reportes | Termicoud AutoReport")
-    historial.geometry("940x590")
-    historial.minsize(800, 500)
+    ajustar_ventana(historial, 940, 590, 720, 460)
     historial.configure(bg=FONDO)
 
     historial.transient(ventana)
@@ -1041,8 +1058,7 @@ def abrir_alertas_inteligentes():
 
     panel = tk.Toplevel(ventana)
     panel.title("Alertas inteligentes | Termicoud AutoReport")
-    panel.geometry("1180x760")
-    panel.minsize(960, 620)
+    ajustar_ventana(panel, 1180, 760, 800, 540)
     panel.configure(bg=FONDO)
 
     encabezado = tk.Frame(panel, bg=FONDO)
@@ -1220,8 +1236,7 @@ def abrir_alertas_inteligentes():
         ventana_detalle.title("Detalle de alerta | Termicoud AutoReport")
         ventana_detalle.transient(panel)
         ventana_detalle.configure(bg=FONDO)
-        ventana_detalle.geometry("620x590")
-        ventana_detalle.minsize(520, 480)
+        ajustar_ventana(ventana_detalle, 620, 590, 460, 420)
 
         tk.Label(ventana_detalle, text="DETALLE / TRAZABILIDAD",
                  font=("Segoe UI", 8, "bold"), fg=AZUL, bg=FONDO
@@ -1308,8 +1323,7 @@ def abrir_alertas_inteligentes():
         dialogo.transient(panel)
         dialogo.grab_set()
         dialogo.configure(bg=FONDO)
-        dialogo.geometry("540x330")
-        dialogo.minsize(480, 300)
+        ajustar_ventana(dialogo, 540, 430, 420, 300)
 
         tk.Label(dialogo, text="REGISTRO DE ATENCIÓN", font=("Segoe UI", 8, "bold"),
                  fg=AZUL, bg=FONDO).pack(anchor="w", padx=20, pady=(18, 4))
@@ -1361,7 +1375,7 @@ def abrir_alertas_inteligentes():
         dialogo_config.title("Configuración de inteligencia")
         dialogo_config.transient(panel)
         dialogo_config.grab_set()
-        dialogo_config.geometry("480x430")
+        ajustar_ventana(dialogo_config, 480, 520, 420, 380)
         dialogo_config.configure(bg=FONDO)
         tk.Label(dialogo_config, text="CONFIGURACIÓN DE ALERTAS",
                  font=("Segoe UI", 9, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w", padx=22, pady=(20, 5))
@@ -1426,7 +1440,7 @@ def abrir_alertas_inteligentes():
             return
         ventana_pronostico = tk.Toplevel(panel)
         ventana_pronostico.title("Pronóstico de agotamiento | Termicoud")
-        ventana_pronostico.geometry("980x600")
+        ajustar_ventana(ventana_pronostico, 980, 600, 720, 460)
         ventana_pronostico.configure(bg=FONDO)
         tk.Label(ventana_pronostico, text="PRONÓSTICO DE CONSUMO Y REPOSICIÓN",
                  font=("Segoe UI", 9, "bold"), fg=AZUL, bg=FONDO).pack(anchor="w", padx=20, pady=(18, 4))
@@ -1522,8 +1536,7 @@ def abrir_inventario():
 
     ventana_inv = tk.Toplevel(ventana)
     ventana_inv.title("Termicoud | Inventario")
-    ventana_inv.geometry("1240x780")
-    ventana_inv.minsize(1000, 650)
+    ajustar_ventana(ventana_inv, 1240, 780, 820, 540)
     ventana_inv.configure(bg=FONDO)
 
     # Cargar Excel con normalización de encabezados
