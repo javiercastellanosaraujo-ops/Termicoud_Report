@@ -1,3 +1,4 @@
+import sys
 """Configuración, pronóstico de agotamiento y reportes de inteligencia de inventario."""
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -10,7 +11,8 @@ from reportlab.lib.pagesizes import landscape, A4
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parent.parent)
 DB_PATH = BASE_DIR / "data" / "inteligencia.db"
 CONFIG_DEFAULT = {
     "alerta_agotado": True,

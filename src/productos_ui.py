@@ -122,7 +122,16 @@ def abrir_gestion_productos(parent, ruta, cargar_actual, al_actualizar, colores)
         dialogo.title("Editar producto" if editar else "Nuevo producto")
         dialogo.transient(ventana)
         dialogo.grab_set()
-        dialogo.geometry("500x540")
+        # Ajusta la altura al espacio real de pantalla para que el pie con
+        # los botones Guardar/Cancelar nunca quede fuera de la ventana.
+        dialogo.update_idletasks()
+        alto_disponible = max(560, dialogo.winfo_screenheight() - 100)
+        alto_dialogo = min(650, alto_disponible)
+        ancho_dialogo = 520
+        x = max(0, (dialogo.winfo_screenwidth() - ancho_dialogo) // 2)
+        y = max(0, (dialogo.winfo_screenheight() - alto_dialogo) // 2)
+        dialogo.geometry(f"{ancho_dialogo}x{alto_dialogo}+{x}+{y}")
+        dialogo.resizable(False, False)
         dialogo.configure(bg=fondo)
         tk.Label(dialogo, text="DATOS DEL PRODUCTO", font=("Segoe UI", 9, "bold"),
                  fg=azul, bg=fondo).pack(anchor="w", padx=22, pady=(20, 5))

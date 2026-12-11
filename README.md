@@ -82,3 +82,25 @@ Esta versión conserva la lógica y los módulos funcionales previamente probado
 ## QA automatizado
 - Pruebas unitarias ejecutadas en GitHub Actions en cada push o pull request hacia main.
 - Ejecutar localmente: `python -m unittest discover -s tests -v`.
+
+## Análisis de rentabilidad
+- Análisis de inventario actual basado en costo unitario, precio de venta y existencias vigentes; las cifras son potenciales y no equivalen a ventas ni utilidad realizada.
+- Calcula margen bruto (ganancia / precio de venta) y markup (ganancia / costo) como indicadores distintos.
+- Resume valor de compra, venta potencial y ganancia potencial global y por categoría.
+- Identifica productos con pérdida por unidad y productos por debajo del margen objetivo.
+- Escenario de precio sugerido: calcula el precio de venta necesario para alcanzar un margen objetivo configurable en el motor de análisis (30% por defecto). No modifica automáticamente los precios del inventario.
+- Exporta el análisis a Excel (Resumen, Productos y Categorías) y PDF.
+- Distingue ganancia comercial (antes de gastos adicionales) y utilidad neta estimada (después de gastos por unidad y comisión porcentual).
+- Permite simular gastos adicionales unitarios, comisión de venta y margen neto deseado sin modificar el Excel original.
+- El panel ejecutivo actualiza indicadores, colores de pérdidas, comparación gráfica por categoría, top 10 por utilidad neta, productos con pérdida después de gastos y productos sin stock.
+- El precio sugerido considera costo, gasto adicional unitario, comisión y margen neto objetivo.
+- Exporta los parámetros y resultados de ambos enfoques a Excel (Resumen, Productos y Categorías) y PDF.
+- Incluye validación de importes no negativos y del margen objetivo (0% a menos de 100%).
+
+
+## Versión ejecutable para Windows
+- El flujo `.github/workflows/build-windows.yml` compila una versión portable de escritorio con PyInstaller en Windows.
+- El paquete se genera como `TermicoudAutoReport-Windows.zip` e incluye el ejecutable, una plantilla vacía `data/inventario.xlsx` y carpetas locales para datos y reportes.
+- No se incluye el inventario real del desarrollador ni sus bases SQLite.
+- Para compartir: descargar el artefacto `TermicoudAutoReport-Windows` desde la ejecución de GitHub Actions, extraer el ZIP completo y ejecutar `TermicoudAutoReport.exe`. No mover el EXE fuera de su carpeta.
+- Cada usuario debe seleccionar su propio archivo Excel desde el botón **Seleccionar Excel**. Mantener la carpeta completa para conservar las bases SQLite y reportes locales.
